@@ -34,8 +34,11 @@ def linearize(tree):
     return symbols + ["EOS"]
 
 
+_PAYLOADS = frozenset(f"x{i}" for i in range(256))
+
+
 def is_payload(symbol):
-    return isinstance(symbol, str) and symbol.startswith("x") and symbol[1:].isdigit() and 0 <= int(symbol[1:]) < 256
+    return isinstance(symbol, str) and symbol in _PAYLOADS
 
 
 def validate(symbols, complete=True):
@@ -58,6 +61,25 @@ def validate(symbols, complete=True):
     if complete and (len(symbols) < 4 or symbols[-1] != "EOS"):
         raise ValueError("complete examples must end in b3 EOS")
     return True
+
+
+def parse_tree(symbols):
+    """Recover the three nested groups from a complete reference DSL sequence."""
+    validate(symbols)
+    tree, top, parent, leaf = [], [], [], []
+    for symbol in symbols[1:-1]:
+        if is_payload(symbol):
+            leaf.append(symbol)
+            continue
+        parent.append(leaf)
+        leaf = []
+        if symbol in ("b2", "b3"):
+            top.append(parent)
+            parent = []
+        if symbol == "b3":
+            tree.append(top)
+            top = []
+    return tree
 
 
 def random_tree(seed, top_count=2, max_parents=3, max_leaves=3, max_payload=5, n_x=16):
@@ -118,7 +140,7 @@ def load_dataset(path):
     digest = payload.pop("sha256")
     if fingerprint(payload) != digest or payload["contract"] != CONTRACT:
         raise ValueError("dataset hash or semantic contract mismatch")
-    if payload["tokenizer"].get("group_rule") is not None:
+    if payload["tokenizer"].get("group_rule") is not None or payload["tokenizer"].get("close_levels"):
         raise ValueError("v2 task grammar requires the literal boundary rule")
     for example in payload["examples"]:
         validate(example["symbols"])

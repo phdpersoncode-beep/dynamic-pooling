@@ -30,7 +30,8 @@ The structured v2 tasks measure hierarchy learning independently of cache parity
 
 ### Model and boundary contract
 
-- The model has seven Transformer-XL-style stacks in order: token pre, L1 down,
+- The model has seven stacks using either Hugging Face GPT-2 blocks or the
+  Transformer-XL reference, in order: token pre, L1 down,
   L2 down, L3, L2 up, L1 up, and token post. Three mean-pooling stages shorten
   the sequence. Upsampling and residuals return to token resolution.
 
@@ -54,14 +55,18 @@ The structured v2 tasks measure hierarchy learning independently of cache parity
   naive decoding, and cached decoding. The current `Tokenizer.group()` accepts
   a Python callback that can override the default mapping. The named registry
   persists the rule's name, and a fresh process must register that name before
-  loading it. The current symbol inventory is built by `build_symbols()`.
+  loading it. The reference symbol inventory is built by `build_symbols()`.
+  `Tokenizer(payload_symbols=..., close_levels=...)` persists an alternate
+  payload vocabulary and symbol-to-level table. Registered callbacks receive
+  the resulting cumulative triple.
   Track any adapter or rule-format changes in [TASKS.md](TASKS.md).
 
 ### Repository map (keep updated as we modify the repo)
 
 | Path | Role |
 | --- | --- |
-| `hourglass.py`, `shortening.py` | Model stacks, relative attention, pooling indices and reference pooling operations |
+| `hourglass.py`, `hf_backbone.py`, `shortening.py` | Seven-stack model, Hugging Face GPT-2 and Transformer-XL attention, pooling and reference operations |
+| `scripts/verify_untrained.py`, `tests/test_backbones.py` | Per-prefix activation and K/V checks, training and checkpoint reload on CPU or CUDA |
 | `tokenizer.py`, `generator.py`, `visualize.py` | Toy symbol encoding, causal grouping, data generation and tree visualization on the cache branches |
 | `inference.py`, `decode.py`, `prefill.py`, `cache_session.py` | Greedy decoding, inference CLI, optional parallel prefill, and CPU reference restart on PR #2 |
 | `hierarchy_v2.py`, `scripts/run_v2_learning.py` | Structured v2 data, learning runs, and flat controls on PR #2 |

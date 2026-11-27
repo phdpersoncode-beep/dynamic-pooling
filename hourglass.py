@@ -459,7 +459,8 @@ class HourglassLM(nn.Module):
 
     def __init__(self, n_token, n_head, d_model, d_head, d_inner,
                  dropout=0.0, dropatt=0.0, activation_function='gelu',
-                 layers=(1, 1, 1, 1, 1, 1, 1)):
+                 layers=(1, 1, 1, 1, 1, 1, 1), *, backbone='txl', attention='eager',
+                 max_tokens=2048):
         super().__init__()
         assert len(layers) == 7
         self.n_token = n_token
@@ -470,18 +471,30 @@ class HourglassLM(nn.Module):
         self.word_emb = nn.Embedding(n_token, d_model)
         self.drop = nn.Dropout(dropout)
 
-        self.pos_emb = PositionalEmbedding(d_model)
-        self.r_w_bias = nn.Parameter(torch.Tensor(n_head, d_head).zero_())
-        self.r_r_bias = nn.Parameter(torch.Tensor(n_head, d_head).zero_())
+        self.backbone = backbone
+        self.attention = attention
+        if backbone == 'gpt2':
+            from hf_backbone import GPT2Stacks
+            if attention not in ('eager', 'sdpa'):
+                raise ValueError("GPT-2 attention must be eager or sdpa")
+            self.hf = GPT2Stacks(n_head, d_model, d_head, d_inner, dropout, dropatt,
+                                 activation_function, attention, max_tokens)
+            make_layers = self.hf.make_layers
+        elif backbone == 'txl' and attention == 'eager':
+            self.pos_emb = PositionalEmbedding(d_model)
+            self.r_w_bias = nn.Parameter(torch.Tensor(n_head, d_head).zero_())
+            self.r_r_bias = nn.Parameter(torch.Tensor(n_head, d_head).zero_())
 
-        def make_layers(n):
-            return nn.ModuleList([
-                RelPartialLearnableDecoderLayer(
-                    n_head, d_model, d_head, d_inner, dropout,
-                    dropatt=dropatt, pre_lnorm=False,
-                    activation_function=activation_function)
-                for _ in range(n)
-            ])
+            def make_layers(n):
+                return nn.ModuleList([
+                    RelPartialLearnableDecoderLayer(
+                        n_head, d_model, d_head, d_inner, dropout,
+                        dropatt=dropatt, pre_lnorm=False,
+                        activation_function=activation_function)
+                    for _ in range(n)
+                ])
+        else:
+            raise ValueError("expected gpt2 with eager/sdpa or txl with eager attention")
 
         self.stacks = nn.ModuleDict(
             {name: make_layers(n) for name, n in zip(STACK_NAMES, layers)})
@@ -499,6 +512,8 @@ class HourglassLM(nn.Module):
 
     # ---- shared full-sequence stack ------------------------------------
     def _run_stack(self, core_input, layers):
+        if self.backbone == 'gpt2':
+            return self.hf.prefix(core_input, layers)
         qlen = core_input.size(0)
         dec_attn_mask = torch.triu(
             core_input.new_ones(qlen, qlen), diagonal=1).bool()
@@ -517,6 +532,8 @@ class HourglassLM(nn.Module):
         loss T x B) when target is given."""
         if data.ndim != 2 or 0 in data.shape or any(c.shape != data.shape for c in (c1, c2, c3)):
             raise ValueError("expected nonempty matching time x batch tensors")
+        if self.backbone == "gpt2" and len(data) > self.hf.max_tokens:
+            raise ValueError("prefix exceeds GPT-2 max_tokens")
         tgt_len, bsz = data.size(0), data.size(1)
         hidden = self.drop(self.word_emb(data))
 
@@ -547,7 +564,7 @@ class HourglassLM(nn.Module):
         logit = self.final_cast(g0)
 
         if _trace is not None:
-            _trace.update(h0=h0, h1=h1, h2=h2, h3=h3, e2=e2, f1=f1,
+            _trace.update(h0=h0, h1=h1, h2=h2, h3=h3, e2=e2, f1=f1, g0=g0,
                           boundaries=(bnd1, bnd2, bnd3))
 
         if target is not None:
@@ -608,7 +625,7 @@ class HourglassLM(nn.Module):
         at every step. This assumes the weights are frozen for the lifetime of
         the state, which decoding already requires.
         """
-        if state['pos_cap'] >= need:
+        if self.backbone == 'gpt2' or state['pos_cap'] >= need:
             return
         cap = max(need, 2 * state['pos_cap'], 8)
         pos = torch.arange(cap, device=state['device']).to(state['dtype'])
@@ -631,8 +648,12 @@ class HourglassLM(nn.Module):
             return x_new
         fill = state['fill'][name]
         self._ensure_cap(state, name, fill + 1)
-        self._ensure_pos(state, fill + 1)
         state['valid'][name][fill] = active
+        if self.backbone == 'gpt2':
+            out = self.hf.step(x_new, layers, state, name, fill)
+            state['fill'][name] = fill + 1
+            return out
+        self._ensure_pos(state, fill + 1)
         dist, key_mask = self._geom(state['valid'][name][:fill + 1])
         out = x_new
         for i, layer in enumerate(layers):
@@ -657,8 +678,8 @@ class HourglassLM(nn.Module):
         preallocated buffers in place, which autograd cannot track. Train with
         the naive `forward`, which is also the correctness reference.
         """
-        dev = device or self.r_w_bias.device
-        dt = self.r_w_bias.dtype
+        dev = device or self.word_emb.weight.device
+        dt = self.word_emb.weight.dtype
         acc = accum_dtype(dt)          # caches stay in `dt`; group means widen
         token_cap = (max_len + 1) if max_len is not None else 8
         pooled_cap = min(token_cap, 16)
@@ -672,6 +693,9 @@ class HourglassLM(nn.Module):
             'l3_sum': None, 'l3_cnt': zl(),
             'h3_last': None, 'e2_last': None, 'f1_last': None,
         }
+        if self.backbone == 'gpt2':
+            state['steps'] = 0
+
         def empty_cache(cap):
             return torch.zeros(cap, bsz, self.n_head, self.d_head,
                                device=dev, dtype=dt)
@@ -700,14 +724,14 @@ class HourglassLM(nn.Module):
         state['f1_last'] = f1_null
         return state
 
-    def step_batched(self, state, tokens, c1, c2, c3, active=None):
+    def step_batched(self, state, tokens, c1, c2, c3, active=None, *, _trace=None):
         """Advance one full-resolution token for the whole batch.
 
         tokens, c1, c2, c3: B (token ids and their cumulative close events).
         active: B bool -- sequences still decoding (finished ones are frozen and
         contribute nothing). Returns logits 1 x B x V."""
         B = state['bsz']
-        dev = self.r_w_bias.device
+        dev = self.word_emb.weight.device
         dt, acc = state['dtype'], state['accum_dtype']
         if any(x.shape != (B,) for x in (tokens, c1, c2, c3)):
             raise ValueError("tokens and closes must have shape (batch,)")
@@ -716,13 +740,21 @@ class HourglassLM(nn.Module):
         check_closes(c1, c2, c3)
         if active is None:
             active = torch.ones(B, dtype=torch.bool, device=dev)
+        if self.backbone == "gpt2" and state["steps"] >= self.hf.max_tokens:
+            raise ValueError("prefix exceeds GPT-2 max_tokens")
         am = active.view(1, B, 1).to(acc)
         m1 = c1.bool() & active
         m2 = c2.bool() & active
         m3 = c3.bool() & active
 
+        def run(name, x, real):
+            out = self._stack_step_batched(state, name, x, real)
+            if _trace is not None:
+                _trace[name] = (out, real)
+            return out
+
         x = self.drop(self.word_emb(tokens.view(1, B)))
-        a_t = self._stack_step_batched(state, 'pre', x, active)
+        a_t = run('pre', x, active)
         res0 = a_t
         add = a_t.to(acc) * am
         state['l1_sum'] = add if state['l1_sum'] is None else state['l1_sum'] + add
@@ -734,7 +766,7 @@ class HourglassLM(nn.Module):
             r1 = m1.view(1, B, 1)
             state['l1_sum'] = torch.where(r1, torch.zeros_like(state['l1_sum']), state['l1_sum'])
             state['l1_cnt'] = torch.where(m1, torch.zeros_like(state['l1_cnt']), state['l1_cnt'])
-            h1 = self._stack_step_batched(state, 'l1_down', g1, m1)
+            h1 = run('l1_down', g1, m1)
             res1 = h1
             add1 = h1.to(acc) * r1.to(acc)
             state['l2_sum'] = state['l2_sum'] + add1
@@ -746,7 +778,7 @@ class HourglassLM(nn.Module):
                 r2 = m2.view(1, B, 1)
                 state['l2_sum'] = torch.where(r2, torch.zeros_like(state['l2_sum']), state['l2_sum'])
                 state['l2_cnt'] = torch.where(m2, torch.zeros_like(state['l2_cnt']), state['l2_cnt'])
-                h2 = self._stack_step_batched(state, 'l2_down', g2, m2)
+                h2 = run('l2_down', g2, m2)
                 res2 = h2
                 add2 = h2.to(acc) * r2.to(acc)
                 state['l3_sum'] = state['l3_sum'] + add2
@@ -758,16 +790,18 @@ class HourglassLM(nn.Module):
                     r3 = m3.view(1, B, 1)
                     state['l3_sum'] = torch.where(r3, torch.zeros_like(state['l3_sum']), state['l3_sum'])
                     state['l3_cnt'] = torch.where(m3, torch.zeros_like(state['l3_cnt']), state['l3_cnt'])
-                    h3 = self._stack_step_batched(state, 'l3', g3, m3)
+                    h3 = run('l3', g3, m3)
                     state['h3_last'] = torch.where(r3, h3, state['h3_last'])
 
-                e2 = self._stack_step_batched(state, 'l2_up', state['h3_last'] + res2, m2)
+                e2 = run('l2_up', state['h3_last'] + res2, m2)
                 state['e2_last'] = torch.where(r2, e2, state['e2_last'])
 
-            f1 = self._stack_step_batched(state, 'l1_up', state['e2_last'] + res1, m1)
+            f1 = run('l1_up', state['e2_last'] + res1, m1)
             state['f1_last'] = torch.where(r1, f1, state['f1_last'])
 
-        g0 = self._stack_step_batched(state, 'post', state['f1_last'] + res0, active)
+        g0 = run('post', state['f1_last'] + res0, active)
+        if self.backbone == 'gpt2':
+            state['steps'] += 1
         return self.final_cast(g0)
 
     def cached_forward_batched(self, data, c1, c2, c3):
@@ -785,7 +819,7 @@ class HourglassLM(nn.Module):
 
     def step(self, state, token_id, c1, c2, c3):
         """Advance one token for a batch-size-1 state. Returns logits 1 x 1 x V."""
-        dev = self.r_w_bias.device
+        dev = self.word_emb.weight.device
         t = lambda v: torch.tensor([v], device=dev)
         return self.step_batched(state, t(int(token_id)), t(c1), t(c2), t(c3))
 

@@ -15,8 +15,10 @@ import time
 from pathlib import Path
 
 import torch
+from cache_session import weights_hash
+from tokenizer import Tokenizer
 from hierarchy_v2 import fingerprint, linearize, random_tree
-from inference import load_trained
+from inference import load_trained, untrained_model
 from numerics import compare_logits
 from prefill import prefill_batched
 from scripts.runtime_info import runtime_info
@@ -37,21 +39,28 @@ def cache_bytes(value):
 
 
 def workload(tok, length, batch):
+    reference = Tokenizer(n_x=tok.n_x)  # Same IDs for custom payload spellings.
     rows = [linearize(random_tree(111 + b * 111, top_count=length,
-                                max_parents=4, max_leaves=4, max_payload=7))[:length]
+                                max_parents=4, max_leaves=4, max_payload=7, n_x=min(16, tok.n_x)))[:length]
             for b in range(batch)]
-    return torch.tensor([tok.encode(row) for row in rows]).T.contiguous()
+    return torch.tensor([reference.encode(row) for row in rows]).T.contiguous()
 
 
 def synchronize(device):
     if device.type == 'cuda': torch.cuda.synchronize(device)
 
 
+def model_for_run(args):
+    options = dict(device=args.device, dtype=getattr(torch, args.dtype))
+    if args.untrained:
+        return untrained_model(args.untrained, args.seed, args.attention or 'eager', **options)
+    return load_trained(args.checkpoint, **options)
+
+
 @torch.no_grad()
 def worker(args):
     torch.set_num_threads(args.threads)
-    model, tok, _ = load_trained(args.checkpoint, device=args.device,
-                                  dtype=getattr(torch, args.dtype))
+    model, tok, _ = model_for_run(args)
     device = next(model.parameters()).device
     data = workload(tok, args.prompt + args.steps, args.batch).to(device)
     closes = tok.group_sequence(data, sequence_dim=0)
@@ -93,12 +102,16 @@ def worker(args):
     return {'prefill_seconds': prefill_times, 'decode_seconds': decode_times,
             'median_prefill_seconds': statistics.median(prefill_times),
             'median_decode_seconds': statistics.median(decode_times),
-            'memory': memory, 'logits': torch.cat(outputs).cpu().tolist()}
+            'memory': memory, 'weights_sha256': weights_hash(model), 'logits': torch.cat(outputs).cpu().tolist()}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--checkpoint', default='checkpoints/overfit32.pt')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--checkpoint')
+    source.add_argument('--untrained', choices=['gpt2', 'txl'])
+    parser.add_argument('--seed', type=int, default=0)
+    parser.add_argument('--attention', choices=['eager', 'sdpa'])
     parser.add_argument('--device', default='cpu')
     parser.add_argument('--dtype', default='float32', choices=['float32', 'float64', 'bfloat16'])
     parser.add_argument('--threads', type=int, default=1)
@@ -109,30 +122,42 @@ def main():
     parser.add_argument('--worker', choices=['naive', 'cached', 'prefilled'])
     parser.add_argument('--output', default='docs/inference_progress/benchmarks_prefill')
     args = parser.parse_args()
+    if not args.untrained:
+        if args.attention:
+            parser.error("checkpoint config selects attention; --attention requires --untrained")
+        args.checkpoint = args.checkpoint or 'checkpoints/overfit32.pt'
     if min(args.prompt, args.steps, args.batch, args.repeats, args.threads) < 1:
         parser.error('lengths, batch, repeats and threads must be positive')
     if args.worker:
         print(json.dumps(worker(args))); return
     torch.set_num_threads(args.threads)
-    settings = {k:v for k,v in vars(args).items() if k not in ('worker', 'output')}
+    settings = {k:v for k,v in vars(args).items() if k not in ('worker', 'output') and v is not None}
     source = {p:Path(p).read_text() for p in ['scripts/benchmark_phases.py', 'hourglass.py',
-              'shortening.py', 'tokenizer.py', 'hierarchy_v2.py', 'inference.py', 'numerics.py', 'prefill.py', 'scripts/runtime_info.py']}
+              'hf_backbone.py', 'shortening.py', 'tokenizer.py', 'hierarchy_v2.py', 'inference.py', 'numerics.py', 'prefill.py', 'scripts/runtime_info.py']}
+    model, tok, _ = model_for_run(args)
     manifest = {'settings': settings, 'runtime': runtime_info(), 'source_hash': fingerprint(source),
-                'checkpoint_sha256': hashlib.sha256(Path(args.checkpoint).read_bytes()).hexdigest()}
+                'backbone': model.backbone, 'attention': model.attention, 'weights_sha256': weights_hash(model)}
+    if args.checkpoint:
+        manifest['checkpoint_sha256'] = hashlib.sha256(Path(args.checkpoint).read_bytes()).hexdigest()
+    del model
     output = Path(args.output); output.mkdir(parents=True, exist_ok=True)
     path = output / f'{args.device.replace(":", "-")}-{args.dtype}-p{args.prompt}-n{args.steps}-b{args.batch}.json'
     if path.exists():
-        if json.loads(path.read_text())['manifest'] != manifest:
+        saved = json.loads(path.read_text())
+        if saved['manifest'] != manifest:
             raise ValueError(f'manifest changed; use a new output directory: {path}')
+        if saved['parity']['greedy_mismatches'] or saved['prefilled_parity']['greedy_mismatches']:
+            raise SystemExit(f'greedy mismatch in retained report {path}')
         print(f'validated completed case {path}'); return
     command = [sys.executable, '-m', 'scripts.benchmark_phases']
     for key, value in settings.items(): command.extend(['--' + key, str(value)])
     results = {mode:json.loads(subprocess.check_output(command + ['--worker', mode], text=True))
                for mode in ['naive', 'cached', 'prefilled']}
+    if any(result['weights_sha256'] != manifest['weights_sha256'] for result in results.values()):
+        raise ValueError("workers reconstructed different weights")
     naive = torch.tensor(results['naive'].pop('logits'), dtype=getattr(torch, args.dtype))
     cached = torch.tensor(results['cached'].pop('logits'), dtype=getattr(torch, args.dtype))
     prefilled = torch.tensor(results['prefilled'].pop('logits'), dtype=getattr(torch, args.dtype))
-    _, tok, _ = load_trained(args.checkpoint)
     data = workload(tok, args.prompt + args.steps, args.batch)
     results.update({'manifest': manifest, 'parity': compare_logits(naive, cached),
                     'prefilled_parity': compare_logits(naive, prefilled),

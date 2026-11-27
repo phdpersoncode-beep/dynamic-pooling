@@ -1,7 +1,7 @@
 import json
 import pytest
 import torch
-from hierarchy_v2 import (CONTRACT, linearize, validate, random_tree, task_example,
+from hierarchy_v2 import (CONTRACT, linearize, parse_tree, validate, random_tree, task_example,
                           save_dataset, load_dataset)
 from hourglass import HourglassLM
 from tokenizer import Tokenizer
@@ -49,7 +49,8 @@ def test_every_prefix_naive_and_full_cache_state_against_list_oracle(symbols):
 
 
 @pytest.mark.parametrize("bad", [[], ["x1"], "SOS EOS".split(), "SOS b3 EOS".split(),
-    "SOS x1 b1 EOS".split(), "SOS x1 b3 EOS x2".split(), "SOS x256 b3 EOS".split()])
+    "SOS x1 b1 EOS".split(), "SOS x1 b3 EOS x2".split(), "SOS x256 b3 EOS".split(),
+    "SOS x01 b3 EOS".split(), "SOS x١ b3 EOS".split()])
 def test_invalid_task_grammar(bad):
     with pytest.raises(ValueError):
         validate(bad)
@@ -57,7 +58,9 @@ def test_invalid_task_grammar(bad):
 
 def test_tree_roundtrip_and_prefix_contract(tmp_path):
     for seed in range(20):
-        symbols = linearize(random_tree(seed))
+        tree = random_tree(seed)
+        symbols = linearize(tree)
+        assert parse_tree(symbols) == tree
         validate(symbols)
         for end in range(1, len(symbols) + 1):
             validate(symbols[:end], complete=False)

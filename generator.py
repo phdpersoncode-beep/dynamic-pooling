@@ -41,7 +41,7 @@ def generate(n_seq, seq_len, p1, p2, p3, seed, tokenizer=None):
 
     u = torch.rand(n_body, generator=g)
     x = torch.randint(0, tok.n_x, (n_body,), generator=g)  # 0..255 -> x-token index
-    body = tok.sym2idx["x0"] + x  # map to vocab id of x{token}
+    body = tok.first_payload_id + x  # map to vocab id of x{token}
 
     # Precedence b3 > b2 > b1 keeps marginals exactly p3, p2, p1.
     body = torch.where(u < p3 + p2 + p1, torch.full_like(body, tok.b1_id), body)
@@ -62,9 +62,10 @@ def save_dataset(out_root, tokens, b1, b2, b3, meta):
     ts = time.strftime("%Y%m%d-%H%M%S")
     out_dir = os.path.join(out_root, ts)
     os.makedirs(out_dir, exist_ok=True)
+    storage_dtype = torch.int16 if int(tokens.max()) <= torch.iinfo(torch.int16).max else torch.long
     torch.save(
         {
-            "tokens": tokens.to(torch.int16),
+            "tokens": tokens.to(storage_dtype),
             "boundaries_1": b1.to(torch.int8),
             "boundaries_2": b2.to(torch.int8),
             "boundaries_3": b3.to(torch.int8),
@@ -109,6 +110,7 @@ def main():
         "p3": args.p3,
         "seed": args.seed,
         "vocab_size": len(tok),
+        "tokenizer": tok.to_meta(),
         "counts": {
             "b1": int((tokens == tok.b1_id).sum()),
             "b2": int((tokens == tok.b2_id).sum()),

@@ -28,8 +28,7 @@ def build_symbols(n_x=256):
     return [SOS, EOS] + [f"x{i}" for i in range(n_x)] + [B1, B2, B3]
 
 
-# Cumulative close triples for the boundary tokens.
-_LOOKUP = {B1: (1, 0, 0), B2: (1, 1, 0), B3: (1, 1, 1)}
+_DEFAULT_LEVELS = {B1: 1, B2: 2, B3: 3}
 
 
 # ---- named group-rule registry ------------------------------------------
@@ -60,8 +59,22 @@ def get_group_rule(name):
 
 
 class Tokenizer:
-    def __init__(self, n_x=256, group_rule=None):
-        self.n_x = n_x
+    def __init__(self, n_x=None, group_rule=None, *, payload_symbols=None, close_levels=None):
+        if payload_symbols is None:
+            self.n_x = 256 if n_x is None else n_x
+            self.idx2sym = build_symbols(self.n_x)
+        else:
+            if isinstance(payload_symbols, str):
+                raise ValueError("payload_symbols must be a sequence of symbols")
+            payload = list(payload_symbols)
+            if n_x is not None and len(payload) != n_x:
+                raise ValueError("n_x disagrees with payload_symbols")
+            self.n_x = len(payload)
+            self.idx2sym = [SOS, EOS, *payload, B1, B2, B3]
+        if (self.n_x < 1 or any(not isinstance(s, str) or not s for s in self.idx2sym)
+                or len(set(self.idx2sym)) != len(self.idx2sym)):
+            raise ValueError("expected nonempty, unique symbols including reserved markers")
+        self.first_payload_id = 2
         # group_rule may be a callable or the name of a registered rule.
         if isinstance(group_rule, str):
             self.group_rule_name = group_rule
@@ -69,7 +82,6 @@ class Tokenizer:
         else:
             self.group_rule = group_rule
             self.group_rule_name = getattr(group_rule, "_group_rule_name", None)
-        self.idx2sym = build_symbols(n_x)
         self.sym2idx = {s: i for i, s in enumerate(self.idx2sym)}
         self.sos_id = self.sym2idx[SOS]
         self.eos_id = self.sym2idx[EOS]
@@ -78,8 +90,14 @@ class Tokenizer:
         self.b3_id = self.sym2idx[B3]
         # Lookup table keyed by token id -> (c1, c2, c3).
         self._table = torch.zeros(len(self.idx2sym), 3, dtype=torch.long)
-        for sym, triple in _LOOKUP.items():
-            self._table[self.sym2idx[sym]] = torch.tensor(triple)
+        self._close_levels = dict(close_levels or {})
+        for sym, level in self._close_levels.items():
+            if sym not in self.sym2idx or type(level) is not int or not 0 <= level <= 3:
+                raise ValueError("close_levels must map vocabulary symbols to levels 0 through 3")
+            if sym in (SOS, EOS) and level:
+                raise ValueError("sequence markers must leave open groups open")
+        for sym, level in {**_DEFAULT_LEVELS, **self._close_levels}.items():
+            self._table[self.sym2idx[sym], :level] = 1
 
     def __len__(self):
         return len(self.idx2sym)
@@ -161,24 +179,30 @@ class Tokenizer:
     # ---- persistence -----------------------------------------------------
     def to_meta(self):
         """Compact tokenizer description for embedding in a checkpoint."""
-        return {"n_x": self.n_x, "group_rule": self.group_rule_name}
+        meta = {"n_x": self.n_x, "group_rule": self.group_rule_name}
+        if self.idx2sym != build_symbols(self.n_x):
+            meta["payload_symbols"] = self.idx2sym[self.first_payload_id:self.b1_id]
+        if self._close_levels:
+            meta["close_levels"] = dict(self._close_levels)
+        return meta
 
     @classmethod
     def from_meta(cls, meta):
-        return cls(n_x=meta.get("n_x", 256), group_rule=meta.get("group_rule"))
+        return cls(n_x=meta.get("n_x"), group_rule=meta.get("group_rule"),
+                   payload_symbols=meta.get("payload_symbols"), close_levels=meta.get("close_levels"))
 
     def save(self, path):
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"n_x": self.n_x, "symbols": self.idx2sym,
-                       "group_rule": self.group_rule_name}, f, indent=2)
+            json.dump({**self.to_meta(), "symbols": self.idx2sym}, f, indent=2)
 
     @classmethod
     def load(cls, path):
         with open(path, "r", encoding="utf-8") as f:
             meta = json.load(f)
-        tok = cls(n_x=meta["n_x"], group_rule=meta.get("group_rule"))
-        assert tok.idx2sym == meta["symbols"], "vocabulary mismatch"
+        tok = cls.from_meta(meta)
+        if tok.idx2sym != meta["symbols"]:
+            raise ValueError("vocabulary mismatch")
         return tok
 
     @classmethod

@@ -29,6 +29,18 @@ uv run python benchmark.py
 uv run python benchmark.py --dtype bfloat16   # halves weights and KV cache
 ```
 
+New toy training uses Hugging Face GPT-2 blocks and writes `checkpoints/toy-gpt2.pt`.
+Existing Transformer-XL checkpoints load from their original paths.
+The untrained verifier constructs the selected backbone locally from a seed.
+
+```bash
+uv run python -m scripts.verify_untrained --length 257
+uv run python decode.py --untrained gpt2 --prefill parallel --verify
+```
+
+The cache comparison, CPU timings, and GPU test coverage are described in the
+[untrained inference results](docs/untrained_cpu/README.md).
+
 The generated toy dataset is already checked in, so generation and training
 can be skipped when only testing decoding or the cache.
 

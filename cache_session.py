@@ -27,7 +27,11 @@ def identity(model, tokenizer):
     if tokenizer.group_rule is not None and tokenizer.group_rule_name is None:
         raise ValueError("register a versioned rule before saving a session")
     rule_source = inspect.getsource(tokenizer.group_rule) if tokenizer.group_rule else "literal-cumulative-v1"
-    return {"format": 1, "contract": CONTRACT, "weights": weights_hash(model),
+    backend = {}
+    if model.backbone == "gpt2":
+        import transformers
+        backend = {"attention": model.attention, "transformers": transformers.__version__}
+    return {**backend, "format": 1, "contract": CONTRACT, "weights": weights_hash(model),
             "tokenizer": tokenizer.to_meta(), "rule_hash": fingerprint(rule_source),
             "dtype": str(next(model.parameters()).dtype), "torch": str(torch.__version__),
             "mkldnn": torch.backends.mkldnn.enabled,

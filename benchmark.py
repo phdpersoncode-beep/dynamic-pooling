@@ -69,14 +69,14 @@ def divergent_prompt(tok, batch):
     neutral x-token) and a different trailing x-token: the batch is ragged from
     the first step regardless of what the model then generates.
     """
-    filler = tok.sym2idx["x0"]
+    filler = tok.first_payload_id
     cycle = [[], [tok.b1_id], [tok.b1_id, tok.b2_id],
              [tok.b1_id, tok.b2_id, tok.b3_id]]
     rows = []
     for i in range(batch):
         bounds = cycle[i % len(cycle)]
         rows.append([tok.sos_id] + bounds + [filler] * (3 - len(bounds))
-                    + [tok.sym2idx[f"x{(i * 251) % tok.n_x}"]])
+                    + [filler + (i * 251) % tok.n_x])
     return torch.tensor(rows).transpose(0, 1)          # 5 x batch
 
 
@@ -179,7 +179,7 @@ def main():
         tok = Tokenizer.load_or_default()
         torch.manual_seed(0)
         model = HourglassLM(n_token=len(tok), n_head=4, d_model=64, d_head=16,
-                            d_inner=128, layers=(2, 2, 1, 1, 1, 2, 2))
+                            d_inner=128, layers=(2, 2, 1, 1, 1, 2, 2), backbone="gpt2")
         model = model.to(dtype).eval()
         print(f"no checkpoint; using a fresh random {args.dtype} model")
 

@@ -29,3 +29,14 @@ in the log when later runs produce a different outcome.
 - YYYY-MM-DD · <decision, result or blocker> · <commit, command or artifact>
 - Next action and any dependency
 ```
+
+## `work` · CPU backbone migration
+
+Base `d76164c`. Local implementation on 2026-11-27.
+
+- [x] G1. Canonical v2 payload spellings and tree round trips. Ordered payload symbols and declarative close levels persist in tokenizer and dataset metadata. Both decoders use the same table and causal callback.
+- [x] G2. Seeded, untrained comparisons of logits, stack activations, real per-layer K/V slots, pending groups and greedy generation. Retained separate prefill and continuation measurements under identical workloads.
+- [x] G3 CPU. Hugging Face GPT-2 eager and SDPA run across all seven stacks. New toy training selects GPT-2. The Transformer-XL path continues to load existing checkpoints. Both backbones have device-parameterized training, reload and inference tests.
+- [ ] G3 GPU execution. Pending the requested A6000 follow-up with driver 595.99.02 and reported CUDA 13.2.
+
+[Commands, numerical limits and measurements](docs/untrained_cpu/README.md).

@@ -16,6 +16,8 @@ memorizable subset.
 
 import argparse
 import glob
+import json
+from pathlib import Path
 import os
 import time
 
@@ -51,27 +53,35 @@ def latest_dataset(root="tokenizer_data"):
 
 
 def train(epochs=EPOCHS, lr=LR, accum=ACCUM, seed=SEED, subset=None,
-          ckpt_path="checkpoints/toy.pt", loss_fig="docs/figures/train_loss.png"):
+          ckpt_path=None, loss_fig=None,
+          backbone="gpt2", attention="eager", device="cpu"):
+    suffix = "-gpt2" if backbone == "gpt2" else ""
+    ckpt_path = ckpt_path or f"checkpoints/toy{suffix}.pt"
+    loss_fig = loss_fig or f"docs/figures/train_loss{suffix}.png"
     if accum <= 0:
         raise ValueError("accum must be positive")
     if subset is not None and subset <= 0:
         raise ValueError("subset must be positive")
     torch.manual_seed(seed)
-    tok = Tokenizer.load_or_default()
     ds_dir = latest_dataset()
+    meta = json.loads((Path(ds_dir) / "meta.json").read_text())
+    tok = Tokenizer.from_meta(meta["tokenizer"]) if "tokenizer" in meta else Tokenizer.load_or_default()
     tokens, b1, b2, b3 = load_dataset(ds_dir)   # N x S
     if subset is not None:
         tokens, b1, b2, b3 = tokens[:subset], b1[:subset], b2[:subset], b3[:subset]
+    events = tok.group_sequence(tokens)
+    if any(not torch.equal(saved, expected) for saved, expected in zip((b1, b2, b3), events)):
+        raise ValueError("dataset close events disagree with its tokenizer rule")
     n, seq_len = tokens.shape
     print(f"dataset {ds_dir}: {n} seqs of len {seq_len}")
 
-    model = HourglassLM(n_token=len(tok), **CONFIG)
+    config = dict(CONFIG, backbone=backbone, attention=attention)
+    model = HourglassLM(n_token=len(tok), **config).to(device)
     print(f"model params: {sum(p.numel() for p in model.parameters())/1e3:.1f}k")
     opt = torch.optim.Adam(model.parameters(), lr=lr)
 
-    data_all = tokens.transpose(0, 1)
-    c1_all, c2_all, c3_all = (b1.transpose(0, 1), b2.transpose(0, 1),
-                              b3.transpose(0, 1))
+    data_all = tokens.T.to(device)
+    c1_all, c2_all, c3_all = (c.T.to(device) for c in events)
 
     losses = []
     model.train()
@@ -101,8 +111,8 @@ def train(epochs=EPOCHS, lr=LR, accum=ACCUM, seed=SEED, subset=None,
         losses.append(avg)
         print(f"epoch {epoch:3d}  loss {avg:.4f}  ({time.time()-t0:.1f}s)")
 
-    os.makedirs(os.path.dirname(ckpt_path), exist_ok=True)
-    torch.save({"config": CONFIG, "state_dict": model.state_dict(),
+    os.makedirs(os.path.dirname(ckpt_path) or ".", exist_ok=True)
+    torch.save({"config": config, "state_dict": model.state_dict(),
                 "vocab_size": len(tok), "tokenizer": tok.to_meta(),
                 "dataset": ds_dir, "losses": losses, "subset": subset}, ckpt_path)
     print(f"saved checkpoint to {ckpt_path}")
@@ -130,11 +140,15 @@ def main():
     ap.add_argument("--accum", type=int, default=ACCUM)
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--subset", type=int, default=None)
-    ap.add_argument("--ckpt", default="checkpoints/toy.pt")
-    ap.add_argument("--fig", default="docs/figures/train_loss.png")
+    ap.add_argument("--ckpt")
+    ap.add_argument("--fig")
+    ap.add_argument("--backbone", choices=["gpt2", "txl"], default="gpt2")
+    ap.add_argument("--attention", choices=["eager", "sdpa"], default="eager")
+    ap.add_argument("--device", default="cpu")
     args = ap.parse_args()
     train(epochs=args.epochs, lr=args.lr, accum=args.accum, seed=args.seed,
-          subset=args.subset, ckpt_path=args.ckpt, loss_fig=args.fig)
+          subset=args.subset, ckpt_path=args.ckpt, loss_fig=args.fig,
+          backbone=args.backbone, attention=args.attention, device=args.device)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,17 @@ def logit_tolerance(dtype, scale=1.0):
     return DEPTH_FACTOR * eps * max(float(scale), 1.0)
 
 
+def untrained_model(backbone="gpt2", seed=0, attention="eager", device="cpu", dtype=torch.float32):
+    """Small offline comparison fixture with multiple layers and all seven stacks."""
+    tok = Tokenizer()
+    config = dict(n_head=2, d_model=32, d_head=16, d_inner=64, layers=(2, 1, 2, 1, 1, 2, 2),
+                  backbone=backbone, attention=attention)
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(seed)
+        model = HourglassLM(len(tok), **config)
+    return model.to(device=device, dtype=dtype).eval(), tok, config
+
+
 def load_trained(path, map_location="cpu", dtype=None, *, device=None):
     """Reconstruct a HourglassLM and its tokenizer from a train_toy checkpoint.
 
