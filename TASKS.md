@@ -40,3 +40,13 @@ Base `d76164c`. Local implementation on 2026-11-27.
 - [ ] G3 GPU execution. Pending the requested A6000 follow-up with driver 595.99.02 and reported CUDA 13.2.
 
 [Commands, numerical limits and measurements](docs/untrained_cpu/README.md).
+
+## `work` · Custom vocabulary in structured trees
+
+Base `b49b5e1`. Local implementation on 2026-11-30.
+
+- [x] Parse, validate and serialize three-level trees with the tokenizer's declared delimiters and stateful rules. Stored token streams preserve aliases. Tree serialization chooses the lowest-ID declared closer for each level unless the caller specifies one.
+- [x] Validate structured examples with their saved tokenizer. Loaded all 36 historical datasets (612 examples) from `docs/v2_learning` and `docs/v2_learning_final`.
+- [x] Verified the punctuation example's seven GPT-2 stack lengths and compared untrained FP32 cached state, logits and greedy tokens against full-prefix CPU inference on two uneven trees. The regression lives in `tests/test_tree_vocabulary.py`. Full CPU suite: 187 passed, five CUDA skips and the retained BF16 expected failure.
+
+[Custom tree API and example](docs/untrained_cpu/README.md#boundary-dsl).

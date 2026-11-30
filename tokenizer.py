@@ -96,8 +96,13 @@ class Tokenizer:
                 raise ValueError("close_levels must map vocabulary symbols to levels 0 through 3")
             if sym in (SOS, EOS) and level:
                 raise ValueError("sequence markers must leave open groups open")
-        for sym, level in {**_DEFAULT_LEVELS, **self._close_levels}.items():
+        for sym, level in self.declared_close_levels.items():
             self._table[self.sym2idx[sym], :level] = 1
+
+    @property
+    def declared_close_levels(self):
+        """Symbol-to-level defaults before applying any causal callback."""
+        return {**_DEFAULT_LEVELS, **self._close_levels}
 
     def __len__(self):
         return len(self.idx2sym)

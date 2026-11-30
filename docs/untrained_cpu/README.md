@@ -12,16 +12,22 @@ An ordered payload vocabulary and a symbol-to-level table provide an alternative
 
 ```python
 from tokenizer import Tokenizer
+from hierarchy_v2 import linearize, parse_tree, validate
 
 tok = Tokenizer(
-    payload_symbols=["word", " ", "\n", "\n\n"],
-    close_levels={" ": 1, "\n": 2, "\n\n": 3, "b1": 0},
+    payload_symbols=["A", "B", ",", ".", "\n"],
+    close_levels={",": 1, ".": 2, "\n": 3},
 )
-ids = tok.encode(["SOS", "word", "\n", "word", "EOS"])
-assert tok.group(ids[2]) == (1, 1, 0)
+symbols = ["SOS", "A", ",", "B", ".", "A", "\n", "EOS"]
+tree = parse_tree(symbols, tok)
+assert tree == [[[["A"], ["B"]], [["A"]]]]
+assert linearize(tree, tok) == symbols
+assert validate(symbols[:4], complete=False, tokenizer=tok)
 ```
 
-The tokenizer saves this table in JSON and checkpoint metadata. A named causal callback can refine its events using prior state. Dataset generation, toy training and both decoding paths consume the same token IDs and close triples. The structured v2 learning corpus retains its literal grammar.
+The parser reads the same causal events that drive pooling. Each strict tree leaf needs at least one payload symbol before its delimiter. The nested lists hold the payload, and the original token stream preserves the exact delimiter spellings. If several tokens close the same level, `linearize` chooses the first declared closer in vocabulary order. To choose another spelling, pass a level-to-symbol mapping such as `close_symbols={1: "b1"}`. The serializer checks that the rule produces the requested close at each position. This also supports a callback that treats the same symbol differently depending on its context.
+
+Structured datasets save the token stream and tokenizer metadata together. Saving and loading check the grammar and compare any stored tree with the parsed stream. A fresh process must register the saved name before loading a dataset that uses a causal callback. The existing v2 learning corpus uses the reference vocabulary and literal rules.
 
 ## CPU verification
 

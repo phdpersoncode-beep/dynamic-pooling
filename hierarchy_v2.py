@@ -4,6 +4,10 @@ import json
 import random
 from pathlib import Path
 
+import torch
+
+from tokenizer import EOS, SOS, Tokenizer
+
 CONTRACT = {
     "version": 2, "grammar": "nonempty-tree-v2", "rule": "literal-cumulative-v1",
     "pooling": "original-inclusive-equal-child-v1", "eos": "stop-without-flush",
@@ -14,11 +18,40 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def linearize(tree):
-    """tree[top][parent][leaf] is a nonempty list of payload symbol strings."""
+def _levels(symbols, tokenizer):
+    """Observe the same events as the model, starting with fresh sequence state."""
+    try:
+        ids = tokenizer.encode(symbols)
+    except (TypeError, KeyError) as exc:
+        raise ValueError(f"unexpected vocabulary symbol: {exc}") from exc
+    c1, c2, c3 = tokenizer.group_sequence(torch.tensor(ids, dtype=torch.long))
+    return (c1 + c2 + c3).tolist()
+
+
+def linearize(tree, tokenizer=None, *, close_symbols=None):
+    """Encode a tree, choosing the first declared closer per level in ID order.
+
+    close_symbols can override the spelling for any level, including a closer
+    supplied by a causal rule. Every emitted event is checked in context.
+    """
     if not tree:
         raise ValueError("a tree needs a top-level group")
-    symbols = ["SOS"]
+    tok = tokenizer if tokenizer is not None else Tokenizer()
+    closers = {}
+    declared = tok.declared_close_levels
+    for symbol in tok.idx2sym:
+        level = declared.get(symbol, 0)
+        if level:
+            closers.setdefault(level, symbol)
+    for level, symbol in (close_symbols or {}).items():
+        if type(level) is not int or level not in (1, 2, 3):
+            raise ValueError("close_symbols keys must be levels 1 through 3")
+        if not isinstance(symbol, str) or symbol not in tok.sym2idx or symbol in (SOS, EOS):
+            raise ValueError("close_symbols must map levels 1 through 3 to vocabulary tokens")
+        closers[level] = symbol
+
+    symbols = [SOS]
+    expected = [0]
     for top in tree:
         if not top:
             raise ValueError("a top-level group needs children")
@@ -26,60 +59,73 @@ def linearize(tree):
             if not parent:
                 raise ValueError("a parent needs leaves")
             for i, leaf in enumerate(parent):
-                if not leaf or any(not is_payload(x) for x in leaf):
+                if not leaf or isinstance(leaf, str) or any(x in (SOS, EOS) for x in leaf):
                     raise ValueError("a leaf needs payload symbols")
+                level = 1 if i + 1 < len(parent) else 2 if p + 1 < len(top) else 3
+                if level not in closers:
+                    raise ValueError(f"no closing symbol for level {level}")
                 symbols.extend(leaf)
-                symbols.append("b1" if i + 1 < len(parent) else
-                               "b2" if p + 1 < len(top) else "b3")
-    return symbols + ["EOS"]
+                symbols.append(closers[level])
+                expected.extend([0] * len(leaf))
+                expected.append(level)
+    symbols.append(EOS)
+    expected.append(0)
+    for i, (actual, want) in enumerate(zip(_levels(symbols, tok), expected)):
+        if actual != want:
+            raise ValueError(f"token {i} {symbols[i]!r} closes level {actual}, expected {want}")
+    return symbols
 
 
 _PAYLOADS = frozenset(f"x{i}" for i in range(256))
 
 
 def is_payload(symbol):
+    """Payload spelling for the fixed v2 learning tasks."""
     return isinstance(symbol, str) and symbol in _PAYLOADS
 
 
-def validate(symbols, complete=True):
-    """Validate task grammar, independently of the permissive model API."""
-    if not symbols or symbols[0] != "SOS":
+def _read_tree(symbols, tokenizer, complete):
+    if not symbols or symbols[0] != SOS:
         raise ValueError("expected initial SOS")
-    payload = 0
-    for i, symbol in enumerate(symbols[1:], 1):
-        if is_payload(symbol):
-            payload += 1
-        elif symbol in ("b1", "b2", "b3"):
-            if payload == 0:
-                raise ValueError("empty leaf")
-            payload = 0
-        elif symbol == "EOS":
-            if i != len(symbols) - 1 or symbols[i - 1] != "b3":
-                raise ValueError("EOS must follow final b3")
+    tok = tokenizer if tokenizer is not None else Tokenizer()
+    levels = _levels(symbols, tok)
+    if levels[0]:
+        raise ValueError("SOS cannot close a group in the tree grammar")
+    tree, top, parent, leaf = [], [], [], []
+    for i in range(1, len(symbols)):
+        symbol, level = symbols[i], levels[i]
+        if symbol == EOS:
+            if i != len(symbols) - 1 or levels[i - 1] != 3 or level:
+                raise ValueError("EOS must follow a final level-3 close and leave groups open")
+        elif symbol == SOS:
+            raise ValueError("unexpected SOS inside tree")
+        elif level == 0:
+            leaf.append(symbol)
         else:
-            raise ValueError(f"unexpected symbol {symbol!r}")
-    if complete and (len(symbols) < 4 or symbols[-1] != "EOS"):
-        raise ValueError("complete examples must end in b3 EOS")
+            if not leaf:
+                raise ValueError("empty leaf")
+            parent.append(leaf)
+            leaf = []
+            if level >= 2:
+                top.append(parent)
+                parent = []
+            if level == 3:
+                tree.append(top)
+                top = []
+    if complete and symbols[-1] != EOS:
+        raise ValueError("complete examples must end in a level-3 close and EOS")
+    return tree
+
+
+def validate(symbols, complete=True, *, tokenizer=None):
+    """Check a complete tree or an open prefix using its tokenizer's close events."""
+    _read_tree(symbols, tokenizer, complete)
     return True
 
 
-def parse_tree(symbols):
-    """Recover the three nested groups from a complete reference DSL sequence."""
-    validate(symbols)
-    tree, top, parent, leaf = [], [], [], []
-    for symbol in symbols[1:-1]:
-        if is_payload(symbol):
-            leaf.append(symbol)
-            continue
-        parent.append(leaf)
-        leaf = []
-        if symbol in ("b2", "b3"):
-            top.append(parent)
-            parent = []
-        if symbol == "b3":
-            tree.append(top)
-            top = []
-    return tree
+def parse_tree(symbols, tokenizer=None):
+    """Recover nested payload lists. Boundary spellings remain in the token stream."""
+    return _read_tree(symbols, tokenizer, complete=True)
 
 
 def random_tree(seed, top_count=2, max_parents=3, max_leaves=3, max_payload=5, n_x=16):
@@ -126,10 +172,25 @@ def task_example(task, seed, motif_length=2, distractors=1, n_x=16, distractor_l
             "tree": tree, "seed": seed, "task": task}
 
 
-def save_dataset(path, examples, tokenizer_meta):
+def _dataset_contract(meta):
+    if (meta.get("payload_symbols") or meta.get("close_levels") or meta.get("group_rule")
+            or (meta.get("n_x") or 256) > 256):
+        return {**CONTRACT, "rule": "tokenizer-cumulative-v1"}
+    return CONTRACT
+
+
+def _validate_examples(examples, meta):
+    tok = Tokenizer.from_meta(meta)
     for example in examples:
-        validate(example["symbols"])
-    payload = {"contract": CONTRACT, "tokenizer": tokenizer_meta, "examples": examples}
+        tree = parse_tree(example["symbols"], tok)
+        if "tree" in example and json.dumps(tree) != json.dumps(example["tree"]):
+            raise ValueError("stored tree disagrees with token stream")
+
+
+def save_dataset(path, examples, tokenizer_meta):
+    _validate_examples(examples, tokenizer_meta)
+    payload = {"contract": _dataset_contract(tokenizer_meta), "tokenizer": tokenizer_meta,
+               "examples": examples}
     payload["sha256"] = fingerprint(payload)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps(payload, indent=2) + "\n")
@@ -138,10 +199,14 @@ def save_dataset(path, examples, tokenizer_meta):
 def load_dataset(path):
     payload = json.loads(Path(path).read_text())
     digest = payload.pop("sha256")
-    if fingerprint(payload) != digest or payload["contract"] != CONTRACT:
-        raise ValueError("dataset hash or semantic contract mismatch")
-    if payload["tokenizer"].get("group_rule") is not None or payload["tokenizer"].get("close_levels"):
-        raise ValueError("v2 task grammar requires the literal boundary rule")
-    for example in payload["examples"]:
-        validate(example["symbols"])
+    if fingerprint(payload) != digest:
+        raise ValueError("dataset hash mismatch")
+    meta = payload["tokenizer"]
+    if payload["contract"] != _dataset_contract(meta):
+        # Older writers also used the reference contract for renamed vocabularies.
+        if payload["contract"] != CONTRACT or meta.get("close_levels") or meta.get("group_rule"):
+            raise ValueError("dataset semantic contract mismatch")
+        for example in payload["examples"]:
+            validate(example["symbols"])
+    _validate_examples(payload["examples"], meta)
     return payload

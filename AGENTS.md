@@ -44,7 +44,8 @@ The structured v2 tasks measure hierarchy learning independently of cache parity
   Each processed lower-level null belongs to the first parent mean at the next
   level. Upsampling uses the latest completed group or the learned null if none
   has completed. Open groups contribute through finer-resolution residuals,
-  and `EOS` leaves open groups open. Complete v2 data ends with `b3 EOS`.
+  and `EOS` leaves open groups open. A complete tree ends with a level-3 close
+  followed by `EOS` (literal `b3 EOS` for the reference corpus).
 
 - Advance token stacks per consumed token and coarse stacks per corresponding
   close event. Keep per-layer K/V, each sequence's real-slot mask and relative
@@ -58,7 +59,9 @@ The structured v2 tasks measure hierarchy learning independently of cache parity
   loading it. The reference symbol inventory is built by `build_symbols()`.
   `Tokenizer(payload_symbols=..., close_levels=...)` persists an alternate
   payload vocabulary and symbol-to-level table. Registered callbacks receive
-  the resulting cumulative triple.
+  the resulting cumulative triple. Pass the tokenizer to `parse_tree`,
+  `validate` and `linearize` when working with custom trees.
+  Dataset readers reconstruct the same rule from the saved metadata.
   Track any adapter or rule-format changes in [TASKS.md](TASKS.md).
 
 ### Repository map (keep updated as we modify the repo)
