@@ -70,6 +70,7 @@ The structured v2 tasks measure hierarchy learning independently of cache parity
 | --- | --- |
 | `hourglass.py`, `hf_backbone.py`, `shortening.py` | Seven-stack model, Hugging Face GPT-2 and Transformer-XL attention, pooling and reference operations |
 | `scripts/verify_untrained.py`, `tests/test_backbones.py` | Per-prefix activation and K/V checks, training and checkpoint reload on CPU or CUDA |
+| `scripts/character_boundaries.py` | Raw-character DSL example with whitespace, comma and period closes and untrained CPU cache verification |
 | `tokenizer.py`, `generator.py`, `visualize.py` | Toy symbol encoding, causal grouping, data generation and tree visualization on the cache branches |
 | `inference.py`, `decode.py`, `prefill.py`, `cache_session.py` | Greedy decoding, inference CLI, optional parallel prefill, and CPU reference restart on PR #2 |
 | `hierarchy_v2.py`, `scripts/run_v2_learning.py` | Structured v2 data, learning runs, and flat controls on PR #2 |

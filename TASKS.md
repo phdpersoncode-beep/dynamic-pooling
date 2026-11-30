@@ -50,3 +50,12 @@ Base `b49b5e1`. Local implementation on 2026-11-30.
 - [x] Verified the punctuation example's seven GPT-2 stack lengths and compared untrained FP32 cached state, logits and greedy tokens against full-prefix CPU inference on two uneven trees. The regression lives in `tests/test_tree_vocabulary.py`. Full CPU suite: 187 passed, five CUDA skips and the retained BF16 expected failure.
 
 [Custom tree API and example](docs/untrained_cpu/README.md#boundary-dsl).
+
+## `work` · Character boundary experiment
+
+Base `1d7d211`. Local CPU experiment on 2026-11-30.
+
+- [x] Tested one token per Unicode code point with whitespace at L1, comma at L2 and period at L3 using the existing declarative table. Covered vocabulary reload, exact character decoding, canonical tree serialization, adjacent closes and an unfinished suffix at EOS.
+- [x] Measured all seven GPT-2 stack lengths and checked untrained FP32 cached inference against full prefixes on three uneven texts. All 63 active greedy choices matched. Full CPU suite recorded 190 passes, five CUDA skips and the retained BF16 expected failure.
+
+[Examples, measurements and reproduction](docs/untrained_cpu/README.md#l0-characters-l1-whitespace-l2-comma-l3-period).

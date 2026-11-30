@@ -29,6 +29,25 @@ The parser reads the same causal events that drive pooling. Each strict tree lea
 
 Structured datasets save the token stream and tokenizer metadata together. Saving and loading check the grammar and compare any stored tree with the parsed stream. A fresh process must register the saved name before loading a dataset that uses a causal callback. The existing v2 learning corpus uses the reference vocabulary and literal rules.
 
+### L0 characters, L1 whitespace, L2 comma, L3 period
+
+This example fits one character vocabulary to the input texts. Each Unicode code point is one L0 token. Within that vocabulary, `str.isspace()` selects L1 closers, the literal comma closes L1 and L2, and the literal period closes all three levels. The reserved `b1`, `b2`, and `b3` have close level zero for this scheme.
+
+| Raw input | L1 closes | L2 closes | L3 closes | Strict tree result |
+| --- | ---: | ---: | ---: | --- |
+| `red fox,blue jay.` | 4 | 2 | 1 | One sentence with the clauses `red fox` and `blue jay` |
+| `red fox, blue jay.  Fin.` | 8 | 3 | 2 | The space after the comma closes a leaf with no payload |
+| `café\tau\u00a0lait\nici` | 3 | 0 | 0 | The suffix is still open at EOS |
+
+The second row includes two spaces before `Fin`. The third shows a tab, a nonbreaking space, and a newline in escaped form. Raw inference consumed all three inputs. On the first input, the seven stack lengths were `19 → 5 → 3 → 2 → 3 → 5 → 19`, including SOS and EOS at token resolution and one null at each coarse resolution. Token decoding preserves whitespace exactly. Serializing the payload tree uses a regular space as the canonical L1 delimiter.
+
+The character experiment used untrained GPT-2 eager blocks on CPU in FP32, with seed 0, width 16, two heads and one block per stack. The cache verifier compared all 63 active prefixes. Greedy choices matched throughout. The largest absolute differences were 4.77e-7 for logits and 2.98e-8 for keys and values.
+
+```bash
+uv run python -m scripts.character_boundaries
+uv run python -m scripts.character_boundaries "red fox, blue jay."
+```
+
 ## CPU verification
 
 On 2026-11-27 the verifier ran seeded random weights in FP32 under Python 3.10.22 and PyTorch 2.13.0+cpu. The fixture uses width 32, two heads and stack depths `(2, 1, 2, 1, 1, 2, 2)`. The three members close at different rates and stop at different EOS positions. Each run covers the literal rule and a stateful rule that suppresses some `b1` events and creates closes on `x9`.
