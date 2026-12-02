@@ -1,0 +1,353 @@
+<div id="character-pool-check">
+  <h2>Character shortening</h2>
+  <div class="viz-controls">
+    <label class="form-label">Example
+      <select class="form-select" id="pool-case">
+        <option value="comma">Comma spacing · compare two inputs</option>
+        <option value="period">Two sentences</option>
+        <option value="unfinished">Tab and unfinished ending</option>
+      </select>
+    </label>
+  </div>
+  <div class="pool-key text-small">
+    <span><b>⊢</b> SOS</span><span><b>⊣</b> EOS</span>
+    <span><b>␣</b> Space</span><span><b>⇥</b> Tab</span>
+    <span><i class="hatch-key" aria-hidden="true"></i> No pooled output</span>
+  </div>
+  <div aria-live="polite">
+    <section data-case="comma">
+      <figure aria-labelledby="sample-0">
+        <figcaption>
+          <h3 id="sample-0">“At dusk,owls hunt.”</h3>
+          <span class="text-small tabular-nums">L0–L3 lengths 20 → 5 → 3 → 2</span>
+        </figcaption>
+        <div class="bands" style="--cells: 20">
+          <div class="band">
+            <span class="tier">L0</span>
+            <span class="cell" data-tooltip="L0 position 0 · SOS">⊢</span>
+            <span class="cell" data-tooltip="L0 position 1 · A">A</span>
+            <span class="cell" data-tooltip="L0 position 2 · t">t</span>
+            <span class="cell" data-tooltip="L0 position 3 · space">␣</span>
+            <span class="cell" data-tooltip="L0 position 4 · d">d</span>
+            <span class="cell" data-tooltip="L0 position 5 · u">u</span>
+            <span class="cell" data-tooltip="L0 position 6 · s">s</span>
+            <span class="cell" data-tooltip="L0 position 7 · k">k</span>
+            <span class="cell" data-tooltip="L0 position 8 · ,">,</span>
+            <span class="cell" data-tooltip="L0 position 9 · o">o</span>
+            <span class="cell" data-tooltip="L0 position 10 · w">w</span>
+            <span class="cell" data-tooltip="L0 position 11 · l">l</span>
+            <span class="cell" data-tooltip="L0 position 12 · s">s</span>
+            <span class="cell" data-tooltip="L0 position 13 · space">␣</span>
+            <span class="cell" data-tooltip="L0 position 14 · h">h</span>
+            <span class="cell" data-tooltip="L0 position 15 · u">u</span>
+            <span class="cell" data-tooltip="L0 position 16 · n">n</span>
+            <span class="cell" data-tooltip="L0 position 17 · t">t</span>
+            <span class="cell" data-tooltip="L0 position 18 · .">.</span>
+            <span class="cell" data-tooltip="L0 position 19 · EOS">⊣</span>
+          </div>
+          <div class="band level-1" role="group" aria-label="L1 pooled spans">
+            <span class="tier">L1</span>
+            <span class="closed" style="grid-column: 2 / span 4" data-tooltip="L1 #1 · L0 0–3 ⊢At␣">⊢At␣</span>
+            <span class="closed" style="grid-column: 6 / span 5" data-tooltip="L1 #2 · L0 4–8 dusk,">dusk,</span>
+            <span class="closed" style="grid-column: 11 / span 5" data-tooltip="L1 #3 · L0 9–13 owls␣">owls␣</span>
+            <span class="closed" style="grid-column: 16 / span 5" data-tooltip="L1 #4 · L0 14–18 hunt.">hunt.</span>
+            <span class="uncovered" style="grid-column: 21 / span 1" data-tooltip="These character positions have no completed L1 output.">⊣</span>
+          </div>
+          <div class="band level-2" role="group" aria-label="L2 pooled spans">
+            <span class="tier">L2</span>
+            <span class="closed" style="grid-column: 2 / span 9" data-tooltip="L2 #1 · L1 null + L1 #1 + L1 #2">⊢At␣dusk,</span>
+            <span class="closed" style="grid-column: 11 / span 10" data-tooltip="L2 #2 · L1 #3 + L1 #4">owls␣hunt.</span>
+            <span class="uncovered" style="grid-column: 21 / span 1" data-tooltip="These character positions have no completed L2 output.">⊣</span>
+          </div>
+          <div class="band level-3" role="group" aria-label="L3 pooled spans">
+            <span class="tier">L3</span>
+            <span class="closed" style="grid-column: 2 / span 19" data-tooltip="L3 #1 · L2 null + L2 #1 + L2 #2">⊢At␣dusk,owls␣hunt.</span>
+            <span class="uncovered" style="grid-column: 21 / span 1" data-tooltip="These character positions have no completed L3 output.">⊣</span>
+          </div>
+        </div>
+        <details>
+          <summary class="cursor-interaction">Inspect pool members</summary>
+          <table class="table table-sm">
+            <thead><tr><th scope="col">Output slot</th><th scope="col">Inputs to its mean</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">L1 #1</th><td>L0 0–3 ⊢At␣</td></tr>
+              <tr><th scope="row">L1 #2</th><td>L0 4–8 dusk,</td></tr>
+              <tr><th scope="row">L1 #3</th><td>L0 9–13 owls␣</td></tr>
+              <tr><th scope="row">L1 #4</th><td>L0 14–18 hunt.</td></tr>
+              <tr><th scope="row">L1 pending</th><td>L0 19 ⊣</td></tr>
+              <tr><th scope="row">L2 #1</th><td>L1 null + L1 #1 + L1 #2</td></tr>
+              <tr><th scope="row">L2 #2</th><td>L1 #3 + L1 #4</td></tr>
+              <tr><th scope="row">L3 #1</th><td>L2 null + L2 #1 + L2 #2</td></tr>
+            </tbody>
+          </table>
+        </details>
+      </figure>
+      <figure aria-labelledby="sample-1">
+        <figcaption>
+          <h3 id="sample-1">“At dusk, owls hunt.”</h3>
+          <span class="text-small tabular-nums">L0–L3 lengths 21 → 6 → 3 → 2</span>
+        </figcaption>
+        <div class="bands" style="--cells: 21">
+          <div class="band">
+            <span class="tier">L0</span>
+            <span class="cell" data-tooltip="L0 position 0 · SOS">⊢</span>
+            <span class="cell" data-tooltip="L0 position 1 · A">A</span>
+            <span class="cell" data-tooltip="L0 position 2 · t">t</span>
+            <span class="cell" data-tooltip="L0 position 3 · space">␣</span>
+            <span class="cell" data-tooltip="L0 position 4 · d">d</span>
+            <span class="cell" data-tooltip="L0 position 5 · u">u</span>
+            <span class="cell" data-tooltip="L0 position 6 · s">s</span>
+            <span class="cell" data-tooltip="L0 position 7 · k">k</span>
+            <span class="cell" data-tooltip="L0 position 8 · ,">,</span>
+            <span class="cell" data-tooltip="L0 position 9 · space">␣</span>
+            <span class="cell" data-tooltip="L0 position 10 · o">o</span>
+            <span class="cell" data-tooltip="L0 position 11 · w">w</span>
+            <span class="cell" data-tooltip="L0 position 12 · l">l</span>
+            <span class="cell" data-tooltip="L0 position 13 · s">s</span>
+            <span class="cell" data-tooltip="L0 position 14 · space">␣</span>
+            <span class="cell" data-tooltip="L0 position 15 · h">h</span>
+            <span class="cell" data-tooltip="L0 position 16 · u">u</span>
+            <span class="cell" data-tooltip="L0 position 17 · n">n</span>
+            <span class="cell" data-tooltip="L0 position 18 · t">t</span>
+            <span class="cell" data-tooltip="L0 position 19 · .">.</span>
+            <span class="cell" data-tooltip="L0 position 20 · EOS">⊣</span>
+          </div>
+          <div class="band level-1" role="group" aria-label="L1 pooled spans">
+            <span class="tier">L1</span>
+            <span class="closed" style="grid-column: 2 / span 4" data-tooltip="L1 #1 · L0 0–3 ⊢At␣">⊢At␣</span>
+            <span class="closed" style="grid-column: 6 / span 5" data-tooltip="L1 #2 · L0 4–8 dusk,">dusk,</span>
+            <span class="closed" style="grid-column: 11 / span 1" data-tooltip="L1 #3 · L0 9 ␣">␣</span>
+            <span class="closed" style="grid-column: 12 / span 5" data-tooltip="L1 #4 · L0 10–14 owls␣">owls␣</span>
+            <span class="closed" style="grid-column: 17 / span 5" data-tooltip="L1 #5 · L0 15–19 hunt.">hunt.</span>
+            <span class="uncovered" style="grid-column: 22 / span 1" data-tooltip="These character positions have no completed L1 output.">⊣</span>
+          </div>
+          <div class="band level-2" role="group" aria-label="L2 pooled spans">
+            <span class="tier">L2</span>
+            <span class="closed" style="grid-column: 2 / span 9" data-tooltip="L2 #1 · L1 null + L1 #1 + L1 #2">⊢At␣dusk,</span>
+            <span class="closed" style="grid-column: 11 / span 11" data-tooltip="L2 #2 · L1 #3 + L1 #4 + L1 #5">␣owls␣hunt.</span>
+            <span class="uncovered" style="grid-column: 22 / span 1" data-tooltip="These character positions have no completed L2 output.">⊣</span>
+          </div>
+          <div class="band level-3" role="group" aria-label="L3 pooled spans">
+            <span class="tier">L3</span>
+            <span class="closed" style="grid-column: 2 / span 20" data-tooltip="L3 #1 · L2 null + L2 #1 + L2 #2">⊢At␣dusk,␣owls␣hunt.</span>
+            <span class="uncovered" style="grid-column: 22 / span 1" data-tooltip="These character positions have no completed L3 output.">⊣</span>
+          </div>
+        </div>
+        <details>
+          <summary class="cursor-interaction">Inspect pool members</summary>
+          <table class="table table-sm">
+            <thead><tr><th scope="col">Output slot</th><th scope="col">Inputs to its mean</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">L1 #1</th><td>L0 0–3 ⊢At␣</td></tr>
+              <tr><th scope="row">L1 #2</th><td>L0 4–8 dusk,</td></tr>
+              <tr><th scope="row">L1 #3</th><td>L0 9 ␣</td></tr>
+              <tr><th scope="row">L1 #4</th><td>L0 10–14 owls␣</td></tr>
+              <tr><th scope="row">L1 #5</th><td>L0 15–19 hunt.</td></tr>
+              <tr><th scope="row">L1 pending</th><td>L0 20 ⊣</td></tr>
+              <tr><th scope="row">L2 #1</th><td>L1 null + L1 #1 + L1 #2</td></tr>
+              <tr><th scope="row">L2 #2</th><td>L1 #3 + L1 #4 + L1 #5</td></tr>
+              <tr><th scope="row">L3 #1</th><td>L2 null + L2 #1 + L2 #2</td></tr>
+            </tbody>
+          </table>
+        </details>
+      </figure>
+    </section>
+    <section data-case="period" hidden>
+      <figure aria-labelledby="sample-2">
+        <figcaption>
+          <h3 id="sample-2">“Fog lifts. Boats sail.”</h3>
+          <span class="text-small tabular-nums">L0–L3 lengths 24 → 6 → 3 → 3</span>
+        </figcaption>
+        <div class="bands" style="--cells: 24">
+          <div class="band">
+            <span class="tier">L0</span>
+            <span class="cell" data-tooltip="L0 position 0 · SOS">⊢</span>
+            <span class="cell" data-tooltip="L0 position 1 · F">F</span>
+            <span class="cell" data-tooltip="L0 position 2 · o">o</span>
+            <span class="cell" data-tooltip="L0 position 3 · g">g</span>
+            <span class="cell" data-tooltip="L0 position 4 · space">␣</span>
+            <span class="cell" data-tooltip="L0 position 5 · l">l</span>
+            <span class="cell" data-tooltip="L0 position 6 · i">i</span>
+            <span class="cell" data-tooltip="L0 position 7 · f">f</span>
+            <span class="cell" data-tooltip="L0 position 8 · t">t</span>
+            <span class="cell" data-tooltip="L0 position 9 · s">s</span>
+            <span class="cell" data-tooltip="L0 position 10 · .">.</span>
+            <span class="cell" data-tooltip="L0 position 11 · space">␣</span>
+            <span class="cell" data-tooltip="L0 position 12 · B">B</span>
+            <span class="cell" data-tooltip="L0 position 13 · o">o</span>
+            <span class="cell" data-tooltip="L0 position 14 · a">a</span>
+            <span class="cell" data-tooltip="L0 position 15 · t">t</span>
+            <span class="cell" data-tooltip="L0 position 16 · s">s</span>
+            <span class="cell" data-tooltip="L0 position 17 · space">␣</span>
+            <span class="cell" data-tooltip="L0 position 18 · s">s</span>
+            <span class="cell" data-tooltip="L0 position 19 · a">a</span>
+            <span class="cell" data-tooltip="L0 position 20 · i">i</span>
+            <span class="cell" data-tooltip="L0 position 21 · l">l</span>
+            <span class="cell" data-tooltip="L0 position 22 · .">.</span>
+            <span class="cell" data-tooltip="L0 position 23 · EOS">⊣</span>
+          </div>
+          <div class="band level-1" role="group" aria-label="L1 pooled spans">
+            <span class="tier">L1</span>
+            <span class="closed" style="grid-column: 2 / span 5" data-tooltip="L1 #1 · L0 0–4 ⊢Fog␣">⊢Fog␣</span>
+            <span class="closed" style="grid-column: 7 / span 6" data-tooltip="L1 #2 · L0 5–10 lifts.">lifts.</span>
+            <span class="closed" style="grid-column: 13 / span 1" data-tooltip="L1 #3 · L0 11 ␣">␣</span>
+            <span class="closed" style="grid-column: 14 / span 6" data-tooltip="L1 #4 · L0 12–17 Boats␣">Boats␣</span>
+            <span class="closed" style="grid-column: 20 / span 5" data-tooltip="L1 #5 · L0 18–22 sail.">sail.</span>
+            <span class="uncovered" style="grid-column: 25 / span 1" data-tooltip="These character positions have no completed L1 output.">⊣</span>
+          </div>
+          <div class="band level-2" role="group" aria-label="L2 pooled spans">
+            <span class="tier">L2</span>
+            <span class="closed" style="grid-column: 2 / span 11" data-tooltip="L2 #1 · L1 null + L1 #1 + L1 #2">⊢Fog␣lifts.</span>
+            <span class="closed" style="grid-column: 13 / span 12" data-tooltip="L2 #2 · L1 #3 + L1 #4 + L1 #5">␣Boats␣sail.</span>
+            <span class="uncovered" style="grid-column: 25 / span 1" data-tooltip="These character positions have no completed L2 output.">⊣</span>
+          </div>
+          <div class="band level-3" role="group" aria-label="L3 pooled spans">
+            <span class="tier">L3</span>
+            <span class="closed" style="grid-column: 2 / span 11" data-tooltip="L3 #1 · L2 null + L2 #1">⊢Fog␣lifts.</span>
+            <span class="closed" style="grid-column: 13 / span 12" data-tooltip="L3 #2 · L2 #2">␣Boats␣sail.</span>
+            <span class="uncovered" style="grid-column: 25 / span 1" data-tooltip="These character positions have no completed L3 output.">⊣</span>
+          </div>
+        </div>
+        <details>
+          <summary class="cursor-interaction">Inspect pool members</summary>
+          <table class="table table-sm">
+            <thead><tr><th scope="col">Output slot</th><th scope="col">Inputs to its mean</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">L1 #1</th><td>L0 0–4 ⊢Fog␣</td></tr>
+              <tr><th scope="row">L1 #2</th><td>L0 5–10 lifts.</td></tr>
+              <tr><th scope="row">L1 #3</th><td>L0 11 ␣</td></tr>
+              <tr><th scope="row">L1 #4</th><td>L0 12–17 Boats␣</td></tr>
+              <tr><th scope="row">L1 #5</th><td>L0 18–22 sail.</td></tr>
+              <tr><th scope="row">L1 pending</th><td>L0 23 ⊣</td></tr>
+              <tr><th scope="row">L2 #1</th><td>L1 null + L1 #1 + L1 #2</td></tr>
+              <tr><th scope="row">L2 #2</th><td>L1 #3 + L1 #4 + L1 #5</td></tr>
+              <tr><th scope="row">L3 #1</th><td>L2 null + L2 #1</td></tr>
+              <tr><th scope="row">L3 #2</th><td>L2 #2</td></tr>
+            </tbody>
+          </table>
+        </details>
+      </figure>
+    </section>
+    <section data-case="unfinished" hidden>
+      <figure aria-labelledby="sample-3">
+        <figcaption>
+          <h3 id="sample-3">“Bells⇥chime,then fade”</h3>
+          <span class="text-small tabular-nums">L0–L3 lengths 23 → 4 → 2 → 1</span>
+        </figcaption>
+        <div class="bands" style="--cells: 23">
+          <div class="band">
+            <span class="tier">L0</span>
+            <span class="cell" data-tooltip="L0 position 0 · SOS">⊢</span>
+            <span class="cell" data-tooltip="L0 position 1 · B">B</span>
+            <span class="cell" data-tooltip="L0 position 2 · e">e</span>
+            <span class="cell" data-tooltip="L0 position 3 · l">l</span>
+            <span class="cell" data-tooltip="L0 position 4 · l">l</span>
+            <span class="cell" data-tooltip="L0 position 5 · s">s</span>
+            <span class="cell" data-tooltip="L0 position 6 · tab">⇥</span>
+            <span class="cell" data-tooltip="L0 position 7 · c">c</span>
+            <span class="cell" data-tooltip="L0 position 8 · h">h</span>
+            <span class="cell" data-tooltip="L0 position 9 · i">i</span>
+            <span class="cell" data-tooltip="L0 position 10 · m">m</span>
+            <span class="cell" data-tooltip="L0 position 11 · e">e</span>
+            <span class="cell" data-tooltip="L0 position 12 · ,">,</span>
+            <span class="cell" data-tooltip="L0 position 13 · t">t</span>
+            <span class="cell" data-tooltip="L0 position 14 · h">h</span>
+            <span class="cell" data-tooltip="L0 position 15 · e">e</span>
+            <span class="cell" data-tooltip="L0 position 16 · n">n</span>
+            <span class="cell" data-tooltip="L0 position 17 · space">␣</span>
+            <span class="cell" data-tooltip="L0 position 18 · f">f</span>
+            <span class="cell" data-tooltip="L0 position 19 · a">a</span>
+            <span class="cell" data-tooltip="L0 position 20 · d">d</span>
+            <span class="cell" data-tooltip="L0 position 21 · e">e</span>
+            <span class="cell" data-tooltip="L0 position 22 · EOS">⊣</span>
+          </div>
+          <div class="band level-1" role="group" aria-label="L1 pooled spans">
+            <span class="tier">L1</span>
+            <span class="closed" style="grid-column: 2 / span 7" data-tooltip="L1 #1 · L0 0–6 ⊢Bells⇥">⊢Bells⇥</span>
+            <span class="closed" style="grid-column: 9 / span 6" data-tooltip="L1 #2 · L0 7–12 chime,">chime,</span>
+            <span class="closed" style="grid-column: 15 / span 5" data-tooltip="L1 #3 · L0 13–17 then␣">then␣</span>
+            <span class="uncovered" style="grid-column: 20 / span 5" data-tooltip="These character positions have no completed L1 output.">fade⊣</span>
+          </div>
+          <div class="band level-2" role="group" aria-label="L2 pooled spans">
+            <span class="tier">L2</span>
+            <span class="closed" style="grid-column: 2 / span 13" data-tooltip="L2 #1 · L1 null + L1 #1 + L1 #2">⊢Bells⇥chime,</span>
+            <span class="uncovered" style="grid-column: 15 / span 10" data-tooltip="These character positions have no completed L2 output.">then␣fade⊣</span>
+          </div>
+          <div class="band level-3" role="group" aria-label="L3 pooled spans">
+            <span class="tier">L3</span>
+            <span class="uncovered" style="grid-column: 2 / span 23" data-tooltip="These character positions have no completed L3 output.">⊢Bells⇥chime,then␣fade⊣</span>
+          </div>
+        </div>
+        <details>
+          <summary class="cursor-interaction">Inspect pool members</summary>
+          <table class="table table-sm">
+            <thead><tr><th scope="col">Output slot</th><th scope="col">Inputs to its mean</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">L1 #1</th><td>L0 0–6 ⊢Bells⇥</td></tr>
+              <tr><th scope="row">L1 #2</th><td>L0 7–12 chime,</td></tr>
+              <tr><th scope="row">L1 #3</th><td>L0 13–17 then␣</td></tr>
+              <tr><th scope="row">L1 pending</th><td>L0 18–22 fade⊣</td></tr>
+              <tr><th scope="row">L2 #1</th><td>L1 null + L1 #1 + L1 #2</td></tr>
+              <tr><th scope="row">L2 pending</th><td>L1 #3</td></tr>
+              <tr><th scope="row">L3 pending</th><td>L2 null + L2 #1</td></tr>
+            </tbody>
+          </table>
+        </details>
+      </figure>
+    </section>
+  </div>
+  <div class="footnote text-small text-muted">Each solid L1–L3 span is one completed group. Lengths also count the leading null slot at each pooled level.</div>
+</div>
+<style>
+  #character-pool-check {color:var(--foreground); --unit:var(--font-size-base, 14px)}
+  #character-pool-check h2 {margin:0 0 calc(.5 * var(--unit))}
+  #character-pool-check .pool-key {display:flex; align-items:center; flex-wrap:wrap; gap:.3em 1em; margin:var(--unit) 0}
+  #character-pool-check .pool-key span {display:inline-flex; align-items:center; gap:.35em}
+  #character-pool-check .pool-key b {font-weight:500; font-family:ui-monospace,monospace}
+  #character-pool-check figure {margin:0}
+  #character-pool-check figure + figure {margin-top:calc(1.4 * var(--unit))}
+  #character-pool-check figcaption {display:flex; flex-wrap:wrap; align-items:baseline; gap:.2em 1em; margin-bottom:calc(.5 * var(--unit))}
+  #character-pool-check h3 {margin:0; font-weight:500}
+  #character-pool-check figcaption span {color:var(--muted-foreground)}
+  #character-pool-check .bands {display:grid; row-gap:.2em}
+  #character-pool-check .band {display:grid; grid-template-columns:2em repeat(var(--cells),minmax(0,1fr)); align-items:stretch}
+  #character-pool-check .tier {padding-block:.3em; font-weight:500}
+  #character-pool-check .cell, #character-pool-check .closed, #character-pool-check .uncovered {
+    display:grid; place-items:center; min-width:0; margin-inline:1px; border-radius:2px; padding-block:.3em;
+    color:var(--foreground); white-space:pre; font-family:ui-monospace,monospace
+  }
+  #character-pool-check .cell {background:var(--muted)}
+  #character-pool-check .level-1 {--series:var(--viz-series-1)}
+  #character-pool-check .level-2 {--series:var(--viz-series-2)}
+  #character-pool-check .level-3 {--series:var(--viz-series-3)}
+  #character-pool-check .closed {background:color-mix(in srgb,var(--series) 23%,var(--background))}
+  #character-pool-check .uncovered, #character-pool-check .hatch-key {
+    background:repeating-linear-gradient(130deg,var(--background) 0 4px,color-mix(in srgb,var(--foreground) 15%,var(--background)) 4px 5px)
+  }
+  #character-pool-check .hatch-key {width:1.35em; height:1em}
+  #character-pool-check details {margin-top:calc(.45 * var(--unit))}
+  #character-pool-check details summary {color:var(--foreground)}
+  #character-pool-check details table {margin-top:calc(.5 * var(--unit))}
+  #character-pool-check th {font-weight:500}
+  #character-pool-check .footnote {margin-top:var(--unit)}
+</style>
+<script>
+(() => {
+  const root = document.getElementById("character-pool-check");
+  const field = root.querySelector("#pool-case");
+  const panels = Array.from(root.querySelectorAll("[data-case]"));
+  function show(choice) {
+    if (!panels.some(panel => panel.dataset.case === choice)) return;
+    field.value = choice;
+    panels.forEach(panel => { panel.hidden = panel.dataset.case !== choice; });
+  }
+  field.addEventListener("change", () => {
+    show(field.value);
+    window.openai?.setWidgetState?.({modelContent:{example:field.value}})?.catch(() => {});
+  });
+  show(window.openai?.widgetState?.modelContent?.example);
+  window.addEventListener("openai:set_globals", event => {
+    show(event.detail?.globals?.widgetState?.modelContent?.example);
+  });
+})();
+</script>
