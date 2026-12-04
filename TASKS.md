@@ -29,3 +29,7 @@ in the log when later runs produce a different outcome.
 - YYYY-MM-DD · <decision, result or blocker> · <commit, command or artifact>
 - Next action and any dependency
 ```
+
+## `research/d2-copy-span` · D2
+
+- 2026-12-04 · Started from GitHub main `d76164c`, which includes the two earlier cache PRs. Replayed the retained seed-0 L2/L3 failures in naive CPU FP32. The [experiment handoff](docs/d2_copy_span.md) records the predeclared comparison, budget and resume command.
