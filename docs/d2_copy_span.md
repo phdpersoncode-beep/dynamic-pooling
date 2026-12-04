@@ -17,3 +17,7 @@ OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run python -m scripts.d2_copy_span replay
 - Report counts per seed and pooled counts with repeated test identities identified. An early first error distinguishes failure to initiate recall from failure after a correct prefix. Compare train versus held-out behavior before attributing a difference to pooling. Treat L1 as a local-repeat reference: its stopping length has no advance cue.
 
 No production model, grouping, cache or numerical settings are part of this branch's changes.
+
+### Follow-up declared after the matched run
+
+At 200 updates L2/L3 exact copies occurred more often on original training pairs than on crossed pairs. To check whether this extends to the original fixed-span D1 study, score its archived checkpoints on the same paired swaps. For the held-out source with a training distractor, also count exact predictions of the *training source originally paired to that distractor*. This alternative target has the same layout and is distinct from the requested held-out source. Treat these as descriptive post-hoc measurements on the same identities.
