@@ -1,0 +1,49 @@
+task,model,seed,step,span,split,n,exact,first_errors,alternative_exact
+l2_copy,hierarchy,0,200,2,test,16,0,11 5,2
+l2_copy,hierarchy,0,200,2,train_paired,16,13,3 0,
+l2_copy,hierarchy,0,200,2,train_source_test_noise,16,5,9 2,
+l2_copy,hierarchy,0,200,2,test_source_train_noise,16,0,11 5,0
+l2_copy,flat,0,200,2,test,16,0,10 6,1
+l2_copy,flat,0,200,2,train_paired,16,16,0 0,
+l2_copy,flat,0,200,2,train_source_test_noise,16,8,6 2,
+l2_copy,flat,0,200,2,test_source_train_noise,16,0,9 7,1
+l2_copy,hierarchy,1,200,2,test,16,1,9 6,1
+l2_copy,hierarchy,1,200,2,train_paired,16,13,2 1,
+l2_copy,hierarchy,1,200,2,train_source_test_noise,16,8,4 4,
+l2_copy,hierarchy,1,200,2,test_source_train_noise,16,2,5 9,3
+l2_copy,flat,1,200,2,test,16,1,13 2,0
+l2_copy,flat,1,200,2,train_paired,16,13,1 2,
+l2_copy,flat,1,200,2,train_source_test_noise,16,4,7 5,
+l2_copy,flat,1,200,2,test_source_train_noise,16,0,12 4,2
+l2_copy,hierarchy,2,200,2,test,16,0,13 3,1
+l2_copy,hierarchy,2,200,2,train_paired,16,13,1 2,
+l2_copy,hierarchy,2,200,2,train_source_test_noise,16,5,8 3,
+l2_copy,hierarchy,2,200,2,test_source_train_noise,16,0,10 6,1
+l2_copy,flat,2,200,2,test,16,0,13 3,0
+l2_copy,flat,2,200,2,train_paired,16,13,1 2,
+l2_copy,flat,2,200,2,train_source_test_noise,16,3,11 2,
+l2_copy,flat,2,200,2,test_source_train_noise,16,0,8 8,2
+l3_copy,hierarchy,0,200,2,test,16,0,14 1 0 1 0,0
+l3_copy,hierarchy,0,200,2,train_paired,16,7,6 1 0 2 0,
+l3_copy,hierarchy,0,200,2,train_source_test_noise,16,0,14 1 0 1 0,
+l3_copy,hierarchy,0,200,2,test_source_train_noise,16,0,12 4 0 0 0,0
+l3_copy,flat,0,200,2,test,16,0,13 2 0 1 0,0
+l3_copy,flat,0,200,2,train_paired,16,13,2 1 0 0 0,
+l3_copy,flat,0,200,2,train_source_test_noise,16,1,11 2 0 0 2,
+l3_copy,flat,0,200,2,test_source_train_noise,16,0,13 3 0 0 0,0
+l3_copy,hierarchy,1,200,2,test,16,0,12 3 0 1 0,0
+l3_copy,hierarchy,1,200,2,train_paired,16,6,3 4 0 3 0,
+l3_copy,hierarchy,1,200,2,train_source_test_noise,16,0,12 4 0 0 0,
+l3_copy,hierarchy,1,200,2,test_source_train_noise,16,0,12 3 0 1 0,0
+l3_copy,flat,1,200,2,test,16,0,13 1 0 2 0,0
+l3_copy,flat,1,200,2,train_paired,16,12,1 1 0 2 0,
+l3_copy,flat,1,200,2,train_source_test_noise,16,0,12 1 0 2 1,
+l3_copy,flat,1,200,2,test_source_train_noise,16,0,11 5 0 0 0,1
+l3_copy,hierarchy,2,200,2,test,16,0,13 3 0 0 0,0
+l3_copy,hierarchy,2,200,2,train_paired,16,6,6 2 0 1 1,
+l3_copy,hierarchy,2,200,2,train_source_test_noise,16,0,11 4 0 1 0,
+l3_copy,hierarchy,2,200,2,test_source_train_noise,16,0,14 2 0 0 0,0
+l3_copy,flat,2,200,2,test,16,0,16 0 0 0 0,0
+l3_copy,flat,2,200,2,train_paired,16,12,1 2 0 0 1,
+l3_copy,flat,2,200,2,train_source_test_noise,16,0,14 0 0 1 1,
+l3_copy,flat,2,200,2,test_source_train_noise,16,0,14 1 0 1 0,0

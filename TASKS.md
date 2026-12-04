@@ -33,3 +33,4 @@ in the log when later runs produce a different outcome.
 ## `research/d2-copy-span` · D2
 
 - 2026-12-04 · Started from GitHub main `d76164c`, which includes the two earlier cache PRs. Replayed the retained seed-0 L2/L3 failures in naive CPU FP32. The [experiment handoff](docs/d2_copy_span.md) records the predeclared comparison, budget and resume command.
+- 2026-12-04 · Completed all 18 original checkpoint replays, 18 matched 200-update fits and the follow-up distractor swaps. First-position failures and sensitivity to source–distractor pairings occur in both architectures. Results, exact commands, compute and next experiment are in the [D2 report](docs/d2_copy_span.md). Generalizing L2/L3 copying remains open.
