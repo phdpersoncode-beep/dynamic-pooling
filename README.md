@@ -105,3 +105,29 @@ interpreting cache parity as a universal precision guarantee.
 Inference usage and numerical limits: [docs/inference_precision.md](docs/inference_precision.md).
 
 Latest measurements and remaining work: [inference progress](docs/inference_progress/README.md).
+
+### Compact finished decode requests
+
+Repeat `--prompt` for equal-length prompts in input order. With the cached backend,
+`--compact-finished` removes requests that already contain EOS before prefill and
+gathers surviving cache rows whenever a request emits EOS. Both stream and
+parallel prefill support it. The default decoder keeps a fixed batch width.
+
+```bash
+uv run python decode.py --compact-finished --verify --max-new-tokens 20 \
+  --prompt 'SOS b2 b1 b2 x178 x170 x198' \
+  --prompt 'SOS x95 x47 x22 x53 b2 x212' \
+  --prompt 'SOS EOS x9 b1 x7 b3 x0' \
+  --prompt 'SOS x122 x243 x97 x141 b1 x214'
+```
+
+The equivalent Python option is `greedy_decode_cached_batched(..., compact_finished=True)`.
+The returned token and boundary tensors keep all original columns, the entire
+prompt, and EOS padding through the last output step. Use `eos_lengths` for
+individual lengths. With `--ignore-eos` all rows continue decoding.
+
+The active batch shrinks along the request dimension. Each surviving row retains
+its allocated time capacity and coarse-slot gaps. Copying cache rows costs time
+and may temporarily increase memory usage. Allocator memory release depends on
+the runtime. The CPU reference `CacheSession` save/restore path uses fixed
+batches. Continuous admission and reuse of retired request slots are separate work.

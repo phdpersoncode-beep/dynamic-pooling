@@ -149,12 +149,15 @@ def greedy_decode_cached(model, tok, prompt, max_new_tokens=64, stop_on_eos=True
 
 @torch.no_grad()
 def greedy_decode_cached_batched(model, tok, prompt, max_new_tokens=64,
-                                stop_on_eos=True, *, prefill="stream"):
+                                stop_on_eos=True, *, prefill="stream", compact_finished=False):
     """Batched KV-cached greedy decoding.
 
     prompt: T0 x B (or 1D) LongTensor of equal-length prompts. Each member stops
     independently: once it emits EOS its tail is frozen to EOS and it is dropped
     from further cache updates (``active`` mask), while the others keep decoding.
+    With compact_finished=True, omit prompt-finished members from prefill and
+    gather surviving cache rows after generated EOS. Outputs keep their original
+    batch order and EOS padding. Ignoring EOS uses the dense path.
     Returns tokens (T x B) and b1/b2/b3 (T x B); use ``eos_lengths`` for the ends.
     """
     model.eval()
@@ -165,49 +168,67 @@ def greedy_decode_cached_batched(model, tok, prompt, max_new_tokens=64,
     _check_prompt(prompt, model, tok, max_new_tokens)
     T0, B = prompt.size()
     dev = prompt.device
-    gstates = [tok.init_group_state() for _ in range(B)]
-
-    default_rule = tok.group_rule is None and type(tok).group is Tokenizer.group
-    table = tok._table.to(dev) if default_rule else None
-
-    def closes(row, active):
-        if default_rule:
-            return tuple(table[row].unbind(-1))
-        c = torch.zeros(3, B, dtype=torch.long, device=dev)
-        ids = row.tolist()
-        for b in range(B):
-            if active is None or bool(active[b]):
-                c[0, b], c[1, b], c[2, b] = tok.group(ids[b], gstates[b])
-        return c[0], c[1], c[2]
-
     finished = ((prompt == tok.eos_id).any(dim=0) if stop_on_eos
                 else torch.zeros(B, dtype=torch.bool, device=dev))
     if max_new_tokens == 0 or (stop_on_eos and bool(finished.all())):
         return (prompt.clone(), *tok.group_sequence(prompt, sequence_dim=0))
+
+    tokens = prompt.clone()
+    compact = compact_finished and stop_on_eos and B > 1
+    # Identity mapping until the first removal. Preserve the whole original
+    # prompt in the output even when EOS occurred before its final position.
+    request_ids = None
+    if compact and bool(finished.any()):
+        request_ids = (~finished).nonzero().flatten()
+        prompt = prompt.index_select(1, request_ids)
+        finished = finished.index_select(0, request_ids)
+
+    default_rule = tok.group_rule is None and type(tok).group is Tokenizer.group
+    table = tok._table.to(dev) if default_rule else None
+    gstates = [] if default_rule else [tok.init_group_state() for _ in range(prompt.size(1))]
+
+    def closes(row, active):
+        if default_rule:
+            return tuple(table[row].unbind(-1))
+        c = torch.zeros(3, row.numel(), dtype=torch.long, device=dev)
+        for b, token in enumerate(row.tolist()):
+            if active is None or bool(active[b]):
+                c[0, b], c[1, b], c[2, b] = tok.group(token, gstates[b])
+        return c[0], c[1], c[2]
+
     if prefill == "parallel" and not bool(finished.any()):
         from prefill import prefill_batched
         events = [closes(row, None) for row in prompt]
         boundaries = [torch.stack([event[level] for event in events]) for level in range(3)]
         logit, state = prefill_batched(model, prompt, *boundaries, max_len=T0 + max_new_tokens)
     else:
-        state = model.init_state_batched(B, max_len=T0 + max_new_tokens, device=dev)
+        state = model.init_state_batched(prompt.size(1), max_len=T0 + max_new_tokens, device=dev)
         logit = None
         for t in range(T0):                          # consume the prompt
             active = (~finished) if stop_on_eos else None
             c1, c2, c3 = closes(prompt[t], active)
             logit = model.step_batched(state, prompt[t], c1, c2, c3, active=active)
 
-    tokens = prompt.clone()
     for step in range(max_new_tokens):
-        if stop_on_eos and bool(finished.all()):
-            break
         nxt = logit[-1].argmax(dim=-1)               # B
         if stop_on_eos:
             nxt = torch.where(finished, torch.full_like(nxt, tok.eos_id), nxt)
             finished = finished | (nxt == tok.eos_id)
-        tokens = torch.cat([tokens, nxt[None, :]], dim=0)
+        output_row = nxt
+        if request_ids is not None:
+            output_row = nxt.new_full((B,), tok.eos_id)
+            output_row.index_copy_(0, request_ids, nxt)
+        tokens = torch.cat([tokens, output_row[None, :]], dim=0)
         if step + 1 == max_new_tokens or (stop_on_eos and bool(finished.all())):
             break
+        if compact and bool(finished.any()):
+            keep = (~finished).nonzero().flatten()
+            model._retain_batch_rows(state, keep)
+            request_ids = keep if request_ids is None else request_ids.index_select(0, keep)
+            if not default_rule:
+                gstates = [gstates[i] for i in keep.tolist()]
+            nxt = nxt.index_select(0, keep)
+            finished = finished.index_select(0, keep)
         active = (~finished) if stop_on_eos else None
         c1, c2, c3 = closes(nxt, active)
         logit = model.step_batched(state, nxt, c1, c2, c3, active=active)

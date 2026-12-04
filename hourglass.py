@@ -700,6 +700,24 @@ class HourglassLM(nn.Module):
         state['f1_last'] = f1_null
         return state
 
+    @staticmethod
+    def _retain_batch_rows(state, rows):
+        """Keep these live requests in an owned decode state, in the given order.
+
+        Slot indices and fills stay aligned across K/V and valid. Relative keys
+        are distance tables shared by every request and have no batch axis.
+        """
+        for name in STACK_NAMES:
+            for store in ('k', 'v'):
+                state[store][name] = [buf.index_select(1, rows) for buf in state[store][name]]
+            state['valid'][name] = state['valid'][name].index_select(1, rows)
+        for key in ('l1_sum', 'l2_sum', 'l3_sum', 'h3_last', 'e2_last', 'f1_last'):
+            if state[key] is not None:
+                state[key] = state[key].index_select(1, rows)
+        for key in ('l1_cnt', 'l2_cnt', 'l3_cnt'):
+            state[key] = state[key].index_select(0, rows)
+        state['bsz'] = rows.numel()
+
     def step_batched(self, state, tokens, c1, c2, c3, active=None):
         """Advance one full-resolution token for the whole batch.
 

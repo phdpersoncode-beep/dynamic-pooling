@@ -29,3 +29,11 @@ in the log when later runs produce a different outcome.
 - YYYY-MM-DD · <decision, result or blocker> · <commit, command or artifact>
 - Next action and any dependency
 ```
+
+## `feat/decode-batch-compaction` · local implementation
+
+- 2026-12-04 · Based on verified GitHub main `d76164cea419177f15f089083a0217227f11056c`. Opt-in cached decoding retains live batch rows after EOS. [CLI example and scope](README.md#compact-finished-decode-requests) · [focused regressions](tests/test_batch_compaction.py).
+- The four-prompt example returns first-EOS lengths 11, 21, 2, 13 in input order. Both streamed and parallel prefill produced the same output as full-prefix FP32. The streamed decoder processed three requests per prompt token, then 3 rows × 3 continuation calls, 2 × 2, and 1 × 8. Dense continuation used 4 × 13. The last output came directly from the previous logits.
+- CPU observation on this fixture: AMD EPYC 9V74, one PyTorch thread, PyTorch 2.13.0+cpu, FP32, `overfit32.pt`, 7 prompt tokens, 20-token limit, 14 generated steps through the last EOS. In a fresh process per mode, after 2 warmups, medians of 11 calls (prefill / continuation / total) were 19.03 / 32.37 / 51.41 ms dense and 19.13 / 30.84 / 50.17 ms compact. Prefill includes initialization through the final prompt step. Continuation includes row gathering, padding and boundary output. Process peak RSS was 248.6 / 249.1 MiB respectively, including PyTorch and model loading.
+- Reference session save/restore still operates on a fixed batch. Future continuous admission would need a policy for new requests, initialization of per-request state at admission, and handling different history lengths alongside existing cache rows.
+- Verification: `OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --locked pytest -q -rsx` completed with 186 passed, 2 CUDA hardware skips and the existing backend-dependent CPU BF16 expected failure. The README example passed `--verify` with both prefill modes, and the single-prompt CLI smoke check passed.
