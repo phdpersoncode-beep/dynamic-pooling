@@ -106,6 +106,8 @@ Inference usage and numerical limits: [docs/inference_precision.md](docs/inferen
 
 Latest measurements and remaining work: [inference progress](docs/inference_progress/README.md).
 
+[cadm GPU handover: data, training, tests and benchmarks](docs/cadm_gpu_handover.md)
+
 ### Compact finished decode requests
 
 Repeat `--prompt` for equal-length prompts in input order. With the cached backend,

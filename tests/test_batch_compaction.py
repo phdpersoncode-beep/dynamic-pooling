@@ -2,7 +2,7 @@ import pytest
 import torch
 
 from hourglass import STACK_NAMES
-from inference import eos_lengths, greedy_decode_cached_batched, greedy_decode_naive, load_trained
+from inference import eos_lengths, greedy_decode_cached_batched, greedy_decode_naive, load_trained, logit_tolerance
 from test_v2_semantics import tiny
 from tokenizer import Tokenizer
 
@@ -16,35 +16,57 @@ PROMPTS = [
 ]
 
 
+DEVICES = ['cpu', pytest.param('cuda', marks=pytest.mark.skipif(
+    not torch.cuda.is_available(), reason='CUDA hardware unavailable'))]
+
+
 def batch(tok, prompts):
     return torch.tensor([tok.encode(s.split()) for s in prompts]).T.contiguous()
 
 
 @pytest.mark.parametrize('prefill', ['stream', 'parallel'])
 @pytest.mark.parametrize('prompt_eos', [False, True])
-def test_staggered_generated_eos_and_model_batch_width(monkeypatch, prefill, prompt_eos):
-    model, tok, _ = load_trained('checkpoints/overfit32.pt')
+@pytest.mark.parametrize('device', DEVICES)
+def test_staggered_generated_eos_and_model_batch_width(monkeypatch, prefill, prompt_eos, device):
+    model, tok, _ = load_trained('checkpoints/overfit32.pt', device=device)
     prompts = PROMPTS if prompt_eos else [PROMPTS[i] for i in (0, 1, 3)]
-    data = batch(tok, prompts)
+    data = batch(tok, prompts).to(device)
     naive = greedy_decode_naive(model, tok, data, 20)
     assert eos_lengths(naive[0], tok.eos_id).tolist() == ([11, 21, 2, 13] if prompt_eos else [11, 21, 13])
-    step, widths = model.step_batched, []
+    step, widths, logits = model.step_batched, [], []
 
     def measured(state, tokens, *args, **kwargs):
         assert state['bsz'] == tokens.numel()
         widths.append(tokens.numel())
-        return step(state, tokens, *args, **kwargs)
+        result = step(state, tokens, *args, **kwargs)
+        logits.append(result[0])
+        return result
 
     monkeypatch.setattr(model, 'step_batched', measured)
     dense = greedy_decode_cached_batched(model, tok, data, 20, prefill=prefill)
     assert all(torch.equal(a, b) for a, b in zip(dense, naive))
     dense_prefill = len(data) if prefill == 'stream' or prompt_eos else 0
     assert widths == [len(prompts)] * (dense_prefill + 13)
+    dense_logits = logits[dense_prefill:]
     widths.clear()
+    logits.clear()
     compact = greedy_decode_cached_batched(model, tok, data, 20, prefill=prefill, compact_finished=True)
     assert all(torch.equal(a, b) for a, b in zip(compact, naive))
     prefill_steps = len(data) if prefill == 'stream' else 0
     assert widths == [3] * (prefill_steps + 3) + [2] * 2 + [1] * 8
+
+    # Check pre-softmax survivor logits on identical full histories, including
+    # transitions immediately after EOS. EOS padding is present only in dense.
+    with torch.inference_mode():
+        for i, compact_row in enumerate(logits[prefill_steps:]):
+            end = len(data) + i + 1
+            prefix = naive[0][:end]
+            live = ~(prefix == tok.eos_id).any(0)
+            reference = model(prefix, *(c[:end] for c in naive[1:]))[-1, live]
+            bound = logit_tolerance(reference.dtype, reference.abs().max())
+            for mode, actual in [('dense', dense_logits[i][live]), ('compact', compact_row)]:
+                error = (actual - reference).abs().max().item()
+                assert error <= bound, (mode, prefill, end, live.tolist(), error, bound)
 
 
 @pytest.mark.parametrize('prefill', ['stream', 'parallel'])
@@ -108,21 +130,22 @@ def test_empty_or_unchanged_active_set(monkeypatch, stop, steps, prompts):
     assert all(torch.equal(a, b) for a, b in zip(actual, expected))
 
 
+@pytest.mark.parametrize('device', DEVICES)
 @torch.no_grad()
-def test_survivor_cache_gaps_and_growth_against_dense_and_full_prefix():
-    model, tok = tiny(layers=(2, 1, 0, 1, 2, 1, 1)), Tokenizer()
+def test_survivor_cache_gaps_and_growth_against_dense_and_full_prefix(device):
+    model, tok = tiny(layers=(2, 1, 0, 1, 2, 1, 1)).to(device), Tokenizer()
     data = batch(tok, ['SOS b1 x2 b3 x3 b2 x4 x5 b1 x6 b3 b3',
                        'SOS b3 b3 b3 b3 b3 b3 b3 b3 b3 b3 b3',
-                       'SOS x2 b2 x3 b1 x4 x5 b3 b1 b3 b1 b3'])
+                       'SOS x2 b2 x3 b1 x4 x5 b3 b1 b3 b1 b3']).to(device)
     events = tok.group_sequence(data, sequence_dim=0)
     dense = model.init_state_batched(3, max_len=2)
     compact = model.init_state_batched(3, max_len=2)
-    ids = torch.arange(3)
+    ids = torch.arange(3, device=device)
     for t, row in enumerate(data):
         if t == 5:
-            ids = torch.tensor([0, 2])
+            ids = torch.tensor([0, 2], device=device)
             model._retain_batch_rows(compact, ids)
-        active = torch.zeros(3, dtype=torch.bool)
+        active = torch.zeros(3, dtype=torch.bool, device=device)
         active[ids] = True
         model.step_batched(dense, row, *(c[t] for c in events), active=active)
         logit = model.step_batched(compact, row[ids], *(c[t, ids] for c in events))

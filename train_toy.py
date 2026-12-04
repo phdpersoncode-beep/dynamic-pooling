@@ -51,27 +51,28 @@ def latest_dataset(root="tokenizer_data"):
 
 
 def train(epochs=EPOCHS, lr=LR, accum=ACCUM, seed=SEED, subset=None,
-          ckpt_path="checkpoints/toy.pt", loss_fig="docs/figures/train_loss.png"):
+          ckpt_path="checkpoints/toy.pt", loss_fig="docs/figures/train_loss.png",
+          *, device="cpu", dataset=None):
     if accum <= 0:
         raise ValueError("accum must be positive")
     if subset is not None and subset <= 0:
         raise ValueError("subset must be positive")
     torch.manual_seed(seed)
     tok = Tokenizer.load_or_default()
-    ds_dir = latest_dataset()
+    ds_dir = dataset or latest_dataset()
     tokens, b1, b2, b3 = load_dataset(ds_dir)   # N x S
     if subset is not None:
         tokens, b1, b2, b3 = tokens[:subset], b1[:subset], b2[:subset], b3[:subset]
     n, seq_len = tokens.shape
     print(f"dataset {ds_dir}: {n} seqs of len {seq_len}")
 
-    model = HourglassLM(n_token=len(tok), **CONFIG)
+    model = HourglassLM(n_token=len(tok), **CONFIG).to(device)
+    print(f"training on {next(model.parameters()).device}")
     print(f"model params: {sum(p.numel() for p in model.parameters())/1e3:.1f}k")
     opt = torch.optim.Adam(model.parameters(), lr=lr)
 
-    data_all = tokens.transpose(0, 1)
-    c1_all, c2_all, c3_all = (b1.transpose(0, 1), b2.transpose(0, 1),
-                              b3.transpose(0, 1))
+    data_all = tokens.transpose(0, 1).to(device)
+    c1_all, c2_all, c3_all = (c.transpose(0, 1).to(device) for c in (b1, b2, b3))
 
     losses = []
     model.train()
@@ -132,9 +133,11 @@ def main():
     ap.add_argument("--subset", type=int, default=None)
     ap.add_argument("--ckpt", default="checkpoints/toy.pt")
     ap.add_argument("--fig", default="docs/figures/train_loss.png")
+    ap.add_argument("--device", default="cpu", help="training device, e.g. cuda:0")
+    ap.add_argument("--dataset", help="generator output directory containing data.pt")
     args = ap.parse_args()
     train(epochs=args.epochs, lr=args.lr, accum=args.accum, seed=args.seed,
-          subset=args.subset, ckpt_path=args.ckpt, loss_fig=args.fig)
+          subset=args.subset, ckpt_path=args.ckpt, loss_fig=args.fig, device=args.device, dataset=args.dataset)
 
 
 if __name__ == "__main__":
