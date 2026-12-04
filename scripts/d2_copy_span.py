@@ -91,7 +91,7 @@ def region_start(task, symbols):
 
 
 @torch.inference_mode()
-def score(model, task, sequences, tok):
+def score(model, task, sequences, tok, alternative=None):
     """Greedy rollout from the gold prompt, measuring the first divergence in region order."""
     data = encode(sequences, tok)
     start = region_start(task, sequences[0])
@@ -106,14 +106,26 @@ def score(model, task, sequences, tok):
     failed = wrong.any(0)
     first = wrong[:, failed].long().argmax(0) if failed.any() else torch.empty(0, dtype=torch.long)
     counts = torch.bincount(first, minlength=len(target)).tolist()
-    return dict(n=data.shape[1], exact=int((~failed).sum()), first_errors=' '.join(map(str, counts)))
+    result = dict(n=data.shape[1], exact=int((~failed).sum()), first_errors=' '.join(map(str, counts)))
+    if alternative is not None:
+        foil = encode(alternative, tok)[start:-2]
+        assert foil.shape == target.shape and (foil != target).any(0).all()
+        result['alternative_exact'] = int((prefix[start:] == foil).all(0).sum())
+    return result
 
 
-def replay(tok, write):
+def replay(tok, write, swap=False):
     journal = {r['case']: r for r in map(json.loads, (FIXTURES/'results.jsonl').read_text().splitlines())}
     for task in TASKS:
         groups = fixtures(task, tok)
         span = 3 if task == 'l1_repeat' else 2
+        if swap and task == 'l1_repeat':
+            continue
+        if swap:
+            views = datasets(task, groups, span)
+            del views['train']
+        else:
+            views = {s: [e['symbols'] for e in groups[s]] for s in ('train', 'test')}
         for seed in SEEDS:
             for kind in ('hierarchy', 'flat'):
                 case = f'{task}-{kind}-{seed}'
@@ -121,8 +133,9 @@ def replay(tok, write):
                 model = build(kind, seed).eval()
                 model.load_state_dict(read_checkpoint(record['checkpoint'])['state_dict'])
                 assert weights_hash(model) == record['weights_hash']
-                for split in ('train', 'test'):
-                    result = score(model, task, [e['symbols'] for e in groups[split]], tok)
+                for split, sequences in views.items():
+                    alternative = views['train_paired'] if swap and split in ('test', 'test_source_train_noise') else None
+                    result = score(model, task, sequences, tok, alternative)
                     if split == 'test':
                         assert result['exact'] / result['n'] == record['metrics']['test']['generated_region_exact_match']
                     write(dict(task=task, model=kind, seed=seed, step=200, span=span, split=split, **result))
@@ -193,7 +206,7 @@ def csv_output(files, path, columns):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('replay', 'train'))
+    parser.add_argument('mode', choices=('replay', 'train', 'archive-swap'))
     parser.add_argument('--output', type=Path, default=Path('experiments/d2-copy-span'))
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -204,9 +217,12 @@ def main():
     manifest = dict(commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
                     runtime=runtime_info(), device='cpu', dtype='float32', datasets={})
     with ExitStack() as files:
-        write = csv_output(files, args.output/f'{args.mode}.csv', 'task model seed step span split n exact first_errors')
-        if args.mode == 'replay':
-            replay(tok, write)
+        columns = 'task model seed step span split n exact first_errors'
+        if args.mode == 'archive-swap':
+            columns += ' alternative_exact'
+        write = csv_output(files, args.output/f'{args.mode}.csv', columns)
+        if args.mode in ('replay', 'archive-swap'):
+            replay(tok, write, swap=args.mode == 'archive-swap')
         else:
             budget = csv_output(files, args.output/'budget.csv',
                                 'task model seed step train_seconds target_tokens forward_block_macs active_params schedule_sha256')
